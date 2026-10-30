@@ -237,3 +237,44 @@ def test_live_config_all_result_rules_have_durable_five_minute_watches():
         assert rule.get("deduplicate_releases") is True, rule["id"]
         assert rule.get("delay_alert_seconds") == 300, rule["id"]
         assert "macro.delayed" in rule["event_types"], rule["id"]
+
+
+def test_upgrade_retires_old_payroll_units_and_forces_fresh_calendar_without_history_alerts(tmp_path):
+    from macro_event_alerts.providers import FetchBatch
+
+    provider = {"adapter": "xoomar", "enabled": True, "experimental": False,
+                "poll_interval_seconds": 300, "daily_request_budget": 100, "options": {}}
+    value = config(["US.NFP.CHANGE", "US.FED.TARGET.MIDPOINT"], providers={"xoomar": provider})
+    legacy = item("xoomar", START, series="US.NFP.CHANGE", period="2026-10",
+                  frequency="monthly", due=DUE, unit="persons")
+    legacy["observation"]["subject"]["scale"] = "thousands"
+    # The subject is independent of the raw provider payload in this fixture.
+    old_meeting = item("xoomar", START, series="US.FED.TARGET.MIDPOINT", frequency="meeting",
+                       period="October 27-28, 2026 meeting", actual="3.875")
+    calls = []
+
+    def fetch(provider_id, settings, *, now, checkpoint=None):
+        calls.append(checkpoint)
+        return FetchBatch([
+            item("xoomar", now, series="US.NFP.CHANGE", period="2026-10", frequency="monthly",
+                 due=DUE, unit="persons", actual="29000" if now >= DUE else None),
+            item("xoomar", now, series="US.FED.TARGET.MIDPOINT", frequency="meeting",
+                 period="2026-10-28", actual="3.875"),
+        ])
+
+    with Store(tmp_path / "state.db") as store:
+        ingest(store, value, legacy)
+        ingest(store, value, old_meeting)
+        store.conn.execute("INSERT INTO provider_state(provider_id,request_date,requests_today,next_poll_at,checkpoint_json) VALUES(?,?,?,?,?)",
+                           ("xoomar", START.date().isoformat(), 17, utc(DUE), '{"etag":"old"}'))
+        worker = LiveWorker(value, store, sender=QuietSender(), clock=lambda: START, fetcher=fetch)
+        worker.tick(START + timedelta(seconds=1))
+        assert calls == [None]  # No cached 304 and no waiting for the old next poll.
+        assert store.conn.execute("SELECT count(*) FROM observations").fetchone()[0] == 4
+        assert store.stats()["events"] == 0 and jobs(store) == []
+        assert store.conn.execute("SELECT requests_today FROM provider_state").fetchone()[0] == 18
+        worker.tick(DUE + timedelta(seconds=1))
+        assert len(jobs(store)) == 1
+        assert check_release_delays(store, value, get_contracts(), now=DUE + timedelta(minutes=5)) == 0
+        assert jobs(store, "macro.delayed") == []
+        assert store.conn.execute("SELECT count(*) FROM subject_state").fetchone()[0] == 2

@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import json
 import random
+import re
 import time
 
 from .app import _ingest
@@ -31,6 +32,31 @@ def fetch_live(provider_id: str, settings: dict, *, now: datetime, checkpoint=No
         from .polymarket import fetch
         return fetch(provider_id, settings, now=now, checkpoint=checkpoint)
     return providers.fetch(provider_id, settings, now=now, checkpoint=checkpoint)
+
+
+def retire_legacy_xoomar_state(store: Store, config: dict):
+    """Retire obsolete active pointers after canonical unit/meeting normalization.
+
+    Historical observations, events, deliveries and quota counters are retained.
+    Drop the old ETag so a 304 cannot leave only the obsolete representation.
+    """
+    with store.transaction():
+        for provider_id, settings in config["providers"].items():
+            if not settings["enabled"] or settings["adapter"] != "xoomar":
+                continue
+            retired = False
+            rows = store.conn.execute("""SELECT s.subject_key,o.body_json FROM subject_state s
+                JOIN observations o ON o.observation_id=s.observation_id WHERE o.provider_id=?""", (provider_id,)).fetchall()
+            for key, body in rows:
+                subject = json.loads(body)["subject"]
+                legacy = (subject.get("series_id") == "US.NFP.CHANGE" and subject["scale"] == "thousands"
+                          or subject.get("series_id") == "US.FED.TARGET.MIDPOINT"
+                          and re.fullmatch(r"[A-Za-z]+ \d{1,2}(?:-\d{1,2})?, \d{4} meeting", subject["reference_period"]))
+                if legacy:
+                    store.conn.execute("DELETE FROM subject_state WHERE subject_key=?", (key,))
+                    retired = True
+            if retired:
+                store.conn.execute("UPDATE provider_state SET checkpoint_json=NULL,next_poll_at=NULL WHERE provider_id=?", (provider_id,))
 
 
 def next_provider_poll(store: Store, provider_id: str, settings: dict, now: datetime) -> datetime:
@@ -114,6 +140,7 @@ class LiveWorker:
         self.sender = sender or TelegramSender(*telegram_environment(config))
         _, chat, topic = telegram_environment(config)
         self.destination = "telegram:" + chat + ":" + (topic or "")
+        retire_legacy_xoomar_state(store, config)
         recover_sending(store, self.clock())
 
     def tick(self, now: datetime | None = None) -> dict:
