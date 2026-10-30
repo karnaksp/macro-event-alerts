@@ -10,6 +10,21 @@ telegram:
   message_thread_id_env: TELEGRAM_MESSAGE_THREAD_ID
   dry_run: false
 providers:
+  bls:
+    adapter: bls_eci
+    enabled: true
+    experimental: false
+    poll_interval_seconds: 21600 # 6h outside the release window; 5min for 90min after due.
+    daily_request_budget: 24 # Unregistered BLS limit: 25/day, including diagnostics.
+    options:
+      # Verified at https://www.bls.gov/schedule/news_release/eci.htm on 2026-10-30.
+      # Explicit calendar snapshot; do not infer release dates from quarter ends.
+      schedule:
+        - {reference_period: 2026-Q3, scheduled_at: '2026-10-30T12:30:00Z'}
+        - {reference_period: 2026-Q4, scheduled_at: '2027-01-29T13:30:00Z'}
+        - {reference_period: 2027-Q1, scheduled_at: '2027-04-30T12:30:00Z'}
+        - {reference_period: 2027-Q2, scheduled_at: '2027-07-30T12:30:00Z'}
+        - {reference_period: 2027-Q3, scheduled_at: '2027-10-29T12:30:00Z'}
   xoomar:
     adapter: xoomar
     enabled: true
@@ -39,6 +54,20 @@ providers:
     daily_request_budget: 3000 # Reserves two requests per metadata + book fetch.
     options: {market_id: '3215006', outcome: 'Yes'}
 rules:
+  - id: eci-results
+    enabled: true
+    provider_ids: [bls, mql5_web]
+    event_types: [macro.release, macro.revised, macro.delayed]
+    series_ids: [US.ECI.QOQ]
+    contract_ids: []
+    deduplicate_releases: true
+    delay_alert_seconds: 300
+    min_change_pp: null
+    cooldown_seconds: 0
+    comparison_window_seconds: 86400
+    max_observation_age_seconds: 7200
+    max_spread_pp: null
+    min_liquidity_usd: null
   - id: macro-results-xoomar
     enabled: true
     provider_ids: [xoomar]
@@ -55,7 +84,7 @@ rules:
     enabled: true
     provider_ids: [mql5_web]
     event_types: [macro.release, macro.revised]
-    series_ids: [US.CPI.HEADLINE.MOM, US.CPI.CORE.MOM, US.CPI.CORE.YOY, US.PCE.HEADLINE.MOM, US.PCE.CORE.MOM, US.PCE.CORE.YOY, US.UNEMPLOYMENT.RATE, US.ECI.QOQ, US.PPI.HEADLINE.MOM, US.PPI.HEADLINE.YOY, US.PPI.CORE.MOM, US.PPI.CORE.YOY, US.RETAIL.HEADLINE.MOM, US.RETAIL.EX_AUTOS.MOM, US.JOBLESS.INITIAL.CLAIMS, US.ISM.MANUFACTURING.PMI, US.ISM.SERVICES.PMI]
+    series_ids: [US.CPI.HEADLINE.MOM, US.CPI.CORE.MOM, US.CPI.CORE.YOY, US.PCE.HEADLINE.MOM, US.PCE.CORE.MOM, US.PCE.CORE.YOY, US.UNEMPLOYMENT.RATE, US.PPI.HEADLINE.MOM, US.PPI.HEADLINE.YOY, US.PPI.CORE.MOM, US.PPI.CORE.YOY, US.RETAIL.HEADLINE.MOM, US.RETAIL.EX_AUTOS.MOM, US.JOBLESS.INITIAL.CLAIMS, US.ISM.MANUFACTURING.PMI, US.ISM.SERVICES.PMI]
     contract_ids: []
     min_change_pp: null
     cooldown_seconds: 0

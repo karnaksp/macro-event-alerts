@@ -6,6 +6,7 @@ from functools import lru_cache
 from urllib.parse import urlsplit
 from pathlib import Path
 from decimal import Decimal
+import re
 
 from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
@@ -57,6 +58,9 @@ def semantics(data: dict) -> list[str]:
         errors.append("subject_key does not match canonical identity")
     payload = data["payload"]
     event_type = data["event_type"]
+    if event_type == "macro.delayed":
+        if int((observed - instant(payload["scheduled_at"])).total_seconds()) != payload["delay_seconds"]:
+            errors.append("delay_seconds must match observed_at minus scheduled_at")
     if event_type in ("macro.forecast_changed", "scenario.probability_changed"):
         if Decimal(payload["before"]) == Decimal(payload["after"]):
             errors.append("change event has equal before and after")
@@ -96,6 +100,25 @@ def config_semantics(config: dict) -> list[str]:
     for provider_id, provider in config["providers"].items():
         if provider["adapter"] in {"mql5_web", "cbr_web"} and not provider["experimental"]:
             errors.append(f"{provider['adapter']} must be experimental: {provider_id}")
+        if provider["adapter"] == "bls_eci":
+            schedule = provider["options"].get("schedule")
+            if (not isinstance(schedule, list) or not schedule
+                    or any(not isinstance(item, dict) or set(item) != {"reference_period", "scheduled_at"}
+                           or not isinstance(item["reference_period"], str)
+                           or not re.fullmatch(r"\d{4}-Q[1-4]", item["reference_period"])
+                           for item in schedule)):
+                errors.append(f"BLS requires an explicit verified release schedule: {provider_id}")
+            else:
+                try:
+                    from .bls import _schedule
+                    _schedule(provider)
+                    dates = [instant(item["scheduled_at"]) for item in schedule]
+                    if len(set(item["reference_period"] for item in schedule)) != len(schedule) or len(set(dates)) != len(dates):
+                        raise ValueError("duplicate schedule")
+                except (ValueError, TypeError, AttributeError):
+                    errors.append(f"invalid BLS release schedule: {provider_id}")
+            if provider["daily_request_budget"] > 25:
+                errors.append(f"unregistered BLS daily request budget must not exceed 25: {provider_id}")
     for rule in config["rules"]:
         if rule["id"] in seen:
             errors.append(f"duplicate rule ID: {rule['id']}")
@@ -114,6 +137,12 @@ def config_semantics(config: dict) -> list[str]:
             errors.append(f"scenario threshold must be positive: {rule['id']}")
         if macro and rule["min_change_pp"] is not None:
             errors.append(f"macro threshold in pp is unsupported: {rule['id']}")
+        if rule.get("deduplicate_releases") and (not macro or "macro.release" not in rule["event_types"]):
+            errors.append(f"release deduplication requires a macro.release rule: {rule['id']}")
+        if ("macro.delayed" in rule["event_types"]) != (rule.get("delay_alert_seconds") is not None):
+            errors.append(f"macro.delayed requires delay_alert_seconds and vice versa: {rule['id']}")
+        if rule.get("delay_alert_seconds") is not None and not rule.get("deduplicate_releases"):
+            errors.append(f"delay watch requires explicit release deduplication: {rule['id']}")
         if rule["enabled"]:
             if any(not config["providers"][p]["enabled"] for p in rule["provider_ids"] if p in known):
                 errors.append(f"enabled rule uses disabled provider: {rule['id']}")

@@ -2,6 +2,23 @@
 
 Проверено 30 октября 2026. Реальные API и Telegram проверялись отдельно от offline tests; credentials и chat ID исключены из этого отчёта.
 
+## ECI: основной BLS и контроль задержки
+
+Обновлено 30 октября 2026 в 17:35 CET после инцидента: MQL5 вернул пустой ActualValue/Processed=0 в 36 опросах после 13:30 CET, включая 16:30:30. Первый факт 0,8% получен в 16:35:38; единственная попытка Telegram завершилась в том же tick до 16:35:49. Это свидетельство задержки получения ответа MQL5, без доказательства причины его кеширования или времени обновления сайта.
+
+- `uv run --locked pytest -q`: **294 passed**. Проверены BLS series/period/числа, границы 299/300 секунд, restart, отказ HTTP, первый успех нового источника во время активного ожидания, fallback, одинаковые факты, расхождения и последующий официальный пересмотр.
+- `uv run --locked python scripts/validate_contracts.py`: PASS, 4 schemas, 6 positive fixtures, 1 config, 23 negative cases.
+- `uv run --locked macro-event-alerts validate-config --config config.live.yaml`, `docker compose config --quiet`, `git diff --check`: PASS.
+- `docker compose build alerts`: собран один новый образ. Один `docker run --network none ... scripts/docker_smoke.py` подтвердил non-root, отсутствие credentials и сохранность replay после двух процессов.
+- SQLite backup сделан штатным backup API с read-only соединения; `PRAGMA quick_check=ok`. На копии существующего live state выполнена offline репетиция с synthetic BLS response: новые BLS baseline не изменили events/outbox и не создали историческое предупреждение.
+- Прямые HTML/RSS BLS и зеркало DOL возвращали HTTP 403 из контейнера. Официальный JSON endpoint `https://data.bls.gov/publicAPI/v2/timeseries/data/CIS1010000000000Q` доступен и вернул Q3=0.8, Q2=0.9. Статическое расписание проверено по официальному календарю до 2027-Q3, без вычисления дат по кварталу.
+- После `docker compose up --no-build -d alerts` первый live tick **2026-10-30 16:34:35 UTC / 17:34:35 CET**: `bls.observations=5`, `quarantine=0`, `delivered_attempts=0`, `telegram_ready=true`. BLS `initialized=1`, `error=null`; сохранены actual 2026-Q3=0.8 и четыре будущих выпуска.
+- Events/outbox/quarantine после подключения остались **22 / 1 / 0**. Ранее отправленный ECI не повторялся. Для консервативного учёта сегодняшних диагностических API-запросов перед стартом зарезервированы 4 запроса в provider_state; первый live запрос довёл счётчик до 5.
+
+Теперь `eci-results` выбирает BLS/MQL5 с сохранением отдельных source records. Одинаковое уже поставленное в очередь значение не дублируется; отличающееся значение помечается расхождением, а не официальным пересмотром другого источника. `macro.delayed` через 300 секунд означает отсутствие полученного факта; предупреждение появляется один раз на заранее наблюдавшийся выпуск. Поздний факт содержит отставание от календарного времени.
+
+Тестового сообщения в live Telegram в этой работе не отправляли. Доставка будущего нового BLS-релиза и фактическая задержка обновления BLS API пока не измерены. Интервал 5 минут действует в течение 90 минут ожидания после настроенного релиза; вне окна — 6 часов с пробуждением к ближайшему релизу. BLS budget 24/сутки соответствует ограничению unregistered API 25/сутки; регистрации, платной подписки и ключа нет. Проверенное расписание необходимо продлевать и сверять при переносах.
+
 ## Выполнено
 
 - `uv run --locked pytest -q`: **237 passed**. Включены fake Telegram, HTML templates/escaping, outcome labels, API mapping fixtures, durable retry/restart, quotas и v1→v2 migration.

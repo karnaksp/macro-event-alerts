@@ -33,6 +33,8 @@ tags:
 11. WHEN повторный ответ не меняет состояние, detector MUST сохранить прежнюю версию без нового события.
 12. WHEN источник меняет revision монотонно, ingestion MUST использовать её порядок вместо порядка получения ответов.
 13. WHEN source timestamp отсутствует, detector MUST обозначить время публикации неизвестным.
+14. WHEN заранее наблюдавшийся выпуск не получил actual ни от одного источника явной группы за delay_alert_seconds, live timer MUST атомарно сохранить одно macro.delayed и outbox для назначения; IF расписание впервые обнаружено после релиза, THEN историческое предупреждение MUST NOT создаваться.
+15. WHEN первое успешное наблюдение нового источника содержит факт активного дорелизного ожидания, ingestion MAY создать macro.release. Первое подключение после времени релиза MUST сохранить тихий baseline.
 
 ## Constraints & Invariants
 
@@ -49,6 +51,8 @@ tags:
 - Detector MUST отличать published revision от исторического backfill; backfill не участвует в live baseline.
 - Probability MUST лежать в [0,1]; это цена/оценка конкретного исхода, а не доля опрошенных трейдеров.
 - `published_at`, `source_updated_at`, `declared_delay_seconds` nullable; неизвестная задержка не равна нулевой.
+- `macro.delayed` содержит scheduled_at и целое delay_seconds = observed_at − scheduled_at, без actual. Это отсутствие полученного факта, а не утверждение о задержке официальной публикации.
+- Явная дедупликация уведомлений MUST сохранять отдельные source observations/events. Совпадение времени без совпадения метрики/единиц/частоты/совместимого периода не объединяет выпуски. Разные actual одного выпуска MUST отображаться как расхождение источников.
 
 ## Failure Behavior
 

@@ -38,6 +38,10 @@ tags:
 - MQL5 web MUST оставаться experimental и opt-in; MT5 bridge требует отдельного транспорта.
 - MQL5 geography MUST проверяться одновременно по country ID, currency и точному URL path из каталога. EA означает еврозону. Одинаковый slug разных стран не объединяет их серии.
 - CBR web MUST оставаться experimental и opt-in; scheduler MUST резервировать два запроса на его fetch. Отсутствующий прогноз не подменяется consensus или нулём.
+- BLS ECI MUST читать официальный ряд CIS1010000000000Q (total compensation, civilian workers, SA, 3-month percent change), сохранять API-квартал и nullable forecast/publication timestamp. Календарь MUST содержать явно проверенные даты, без вывода дат по кварталу.
+- Без ключа BLS budget MUST NOT превышать 25 запросов/сутки. Scheduler MUST учитывать неуспешные запросы и включать частый опрос только вокруг настроенного релиза.
+- Правила с deduplicate_releases MUST коррелировать уведомления одного назначения по метрике и scheduled_at с проверкой единиц/частоты/совместимого периода. Pending/retry jobs также блокируют повтор одинакового факта; различные actual требуют явного сообщения о расхождении.
+- macro.delayed требует delay_alert_seconds, deduplicate_releases и дорелизную активацию подписки. Timer MUST работать при отказах источников, переживать рестарт без повторов и не подменять macro.release.
 - Rules engine MUST учитывать возраст исходного sample для scenario, а не только observed_at.
 - Rules engine MUST подавлять scenario при неизвестной ликвидности, если min_liquidity_usd задан.
 - Rules engine MUST подавлять midpoint без двух сторон книги либо при spread выше max_spread_pp.

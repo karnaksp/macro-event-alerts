@@ -441,6 +441,76 @@
         "payload"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "event_type": {
+          "const": "macro.delayed"
+        },
+        "subject_key": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source": {
+          "$ref": "common.schema.json#/$defs/source"
+        },
+        "observed_at": {
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        "observation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "subject": {
+          "$ref": "common.schema.json#/$defs/macro_subject"
+        },
+        "is_backfill": {
+          "type": "boolean"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "scheduled_at": {
+              "$ref": "common.schema.json#/$defs/instant"
+            },
+            "delay_seconds": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "scheduled_at",
+            "delay_seconds"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema_version",
+        "event_id",
+        "event_type",
+        "subject_key",
+        "state_version",
+        "source",
+        "observed_at",
+        "observation_id",
+        "subject",
+        "is_backfill",
+        "payload"
+      ],
+      "additionalProperties": false
     }
   ]
 }

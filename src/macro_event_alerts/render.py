@@ -81,7 +81,7 @@ def date_text(value: str | datetime) -> str:
 
 def source_link(source: dict) -> str:
     url = source["source_url"]
-    label = {"mql5_web": "MQL5", "xoomar": "XOOMAR", "polymarket": "Polymarket"}.get(source["provider_id"])
+    label = {"mql5_web": "MQL5", "xoomar": "XOOMAR", "polymarket": "Polymarket", "bls": "BLS"}.get(source["provider_id"])
     label = label or urlsplit(url).hostname or "Источник"
     return f'<a href="{escape(url, quote=True)}">{text(label, 60)}</a>'
 
@@ -105,10 +105,14 @@ def render(event: dict, context: dict, *, dry_run: bool = True) -> str:
     event_type = event["event_type"]
     lines = ["🧪 <b>Тест · синтетические данные</b>", ""] if dry_run else []
     if subject["kind"] == "macro":
-        headline = {"macro.release": "📊 Вышла статистика", "macro.forecast_changed": "📝 Обновился прогноз", "macro.revised": "🔄 Пересмотр статистики"}[event_type]
+        headline = {"macro.release": "📊 Вышла статистика", "macro.forecast_changed": "📝 Обновился прогноз", "macro.revised": "🔄 Пересмотр статистики", "macro.delayed": "⏳ Данные ещё не получены"}[event_type]
+        if context.get("conflicting_source"):
+            headline = "⚠️ Расхождение данных источников"
         lines.extend([f"<b>{headline}</b>", macro_label(subject), ""])
         if event_type == "macro.release":
             lines.append(f"Факт: <b>{value_text(payload['actual'], subject)}</b>")
+            if context.get("conflicting_source"):
+                lines.append("Ранее от " + source_link(context["conflicting_source"]) + ": " + value_text(context["conflicting_actual"], subject))
             forecast_label = FORECAST_LABELS[payload["forecast_origin"]]
             lines.append(f"{forecast_label}: {value_text(payload['forecast'], subject)}")
             previous_period = payload.get("previous_reference_period")
@@ -118,6 +122,13 @@ def render(event: dict, context: dict, *, dry_run: bool = True) -> str:
                 delta = Decimal(payload["actual"]) - Decimal(payload["forecast"])
                 comparison = "Выше прогноза на " if delta > 0 else "Ниже прогноза на "
                 lines.append("Совпало с прогнозом" if delta == 0 else comparison + value_text(abs(delta), subject, difference=True))
+            if payload.get("scheduled_at"):
+                delay = (instant(event["observed_at"]) - instant(payload["scheduled_at"])).total_seconds()
+                if delay >= 300:
+                    lines.append("Получено позже календарного времени на " + str(int(delay // 60)) + " мин")
+        elif event_type == "macro.delayed":
+            lines.append("С календарного времени прошло " + str(payload["delay_seconds"] // 60) + " мин.")
+            lines.append("Факт пока не получен ни от одного настроенного источника. Проверка продолжается.")
         else:
             before, after = (payload["before"], payload["after"]) if event_type == "macro.forecast_changed" else (payload["before_actual"], payload["after_actual"])
             lines.append(f"{value_text(before, subject)} → <b>{value_text(after, subject)}</b>")

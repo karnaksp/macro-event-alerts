@@ -28,7 +28,7 @@ def load_config(path: Path | str, *, state_path: Path | str | None = None) -> di
         for provider_id in rule["provider_ids"]:
             adapter = config["providers"][provider_id]["adapter"]
             available = {"scenario.probability_changed"} if adapter == "polymarket" else capabilities(adapter)
-            if not set(rule["event_types"]) <= available:
+            if not (set(rule["event_types"]) - {"macro.delayed"}) <= available:
                 raise ContractError(f"rule {rule['id']}: provider {provider_id} lacks required capability")
     if state_path is not None:
         config["service"]["state_path"] = str(state_path)

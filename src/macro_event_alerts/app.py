@@ -14,6 +14,7 @@ from .config import load_config
 from .domain import canonical, instant, sha256, subject_key
 from .engine import detect, evaluate_rule, release_event
 from .render import render
+from .release_watch import duplicate_release, first_watched_release, release_conflict
 from .storage import Store
 from .validation import Contracts, ContractError, get_contracts
 
@@ -107,7 +108,8 @@ def _ingest(store: Store, config: dict, contracts: Contracts, envelope: dict, *,
     version = (state["state_version"] if state else 0) + int(changed)
     original_id = state["original_release_event_id"] if state else None
     events = detect(previous, observation, state_version=version, original_release_event_id=original_id) if changed else []
-    if previous is None and _new_cbr_inflation_month(store, observation, provider):
+    if previous is None and (_new_cbr_inflation_month(store, observation, provider)
+                             or first_watched_release(store, config, observation)):
         events = [release_event(observation, version)]
     for event in events:
         try:
@@ -143,8 +145,12 @@ def _ingest(store: Store, config: dict, contracts: Contracts, envelope: dict, *,
             if context is None:
                 diagnostics.append({"rule_id": rule["id"], "event_id": event["event_id"], "reason": why})
                 continue
+            if duplicate_release(store, rule, event, subscription["destination"]):
+                diagnostics.append({"rule_id": rule["id"], "event_id": event["event_id"], "reason": "release_already_queued"})
+                continue
             context["rule_version"] = subscription["rule_version"]
             context["message_format"] = "HTML"
+            context.update(release_conflict(store, rule, event, subscription["destination"]))
             inserted = store.conn.execute("INSERT OR IGNORE INTO outbox(outbox_id,event_id,subscription_id,destination,status,evaluation_json,message_text,created_at,delivery_mode) VALUES(?,?,?,?,?,?,?,?,?)", (
                 str(uuid4()), event["event_id"], subscription["subscription_id"], subscription["destination"],
                 "pending", canonical(context), render(event, context, dry_run=config["telegram"]["dry_run"]), observation["observed_at"],

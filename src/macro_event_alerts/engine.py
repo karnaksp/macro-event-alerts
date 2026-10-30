@@ -39,6 +39,15 @@ def release_event(observation: dict, state_version: int) -> dict:
     })
 
 
+def delayed_event(observation: dict, state_version: int, *, now: datetime) -> dict:
+    event = _event(observation, "macro.delayed", state_version, {
+        "scheduled_at": observation["values"]["scheduled_at"],
+        "delay_seconds": int((now - instant(observation["values"]["scheduled_at"])).total_seconds()),
+    })
+    event["observed_at"] = utc(now)
+    return event
+
+
 def detect(
     previous: dict | None,
     observation: dict,

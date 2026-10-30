@@ -36,7 +36,7 @@ def capabilities(adapter: str) -> set[str]:
         return {"macro.release", "macro.forecast_changed", "macro.revised"} | (
             {"scenario.probability_changed"} if adapter == "fixture" else set()
         )
-    if adapter in {"xoomar", "cbr_web"}:
+    if adapter in {"xoomar", "cbr_web", "bls_eci"}:
         return {"macro.release", "macro.revised"}
     return set()
 
@@ -270,4 +270,7 @@ def fetch(provider_id: str, settings: dict, *, now: datetime, checkpoint: dict |
     if adapter == "cbr_web":
         from .cbr import fetch as fetch_cbr
         return fetch_cbr(provider_id, settings, now=now, checkpoint=checkpoint)
+    if adapter == "bls_eci":
+        from .bls import fetch as fetch_bls
+        return fetch_bls(provider_id, settings, now=now, checkpoint=checkpoint)
     raise ValueError("unsupported live macro adapter")

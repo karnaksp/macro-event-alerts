@@ -11,6 +11,7 @@ from .config import telegram_environment
 from .domain import canonical, instant, utc
 from . import providers
 from .storage import Store
+from .release_watch import check_release_delays
 from .telegram import TelegramSender
 from .validation import ContractError, get_contracts
 
@@ -30,6 +31,26 @@ def fetch_live(provider_id: str, settings: dict, *, now: datetime, checkpoint=No
         from .polymarket import fetch
         return fetch(provider_id, settings, now=now, checkpoint=checkpoint)
     return providers.fetch(provider_id, settings, now=now, checkpoint=checkpoint)
+
+
+def next_provider_poll(store: Store, provider_id: str, settings: dict, now: datetime) -> datetime:
+    seconds = settings["poll_interval_seconds"]
+    if settings["adapter"] != "bls_eci":
+        return now + timedelta(seconds=seconds)
+    # The unregistered BLS API permits only 25 queries/day. Reserve frequent
+    # checks for the release window; do not spend that budget overnight.
+    schedule = settings["options"]["schedule"]
+    published = set()
+    for row in store.conn.execute("""SELECT o.body_json FROM subject_state s JOIN observations o
+        ON o.observation_id=s.observation_id WHERE o.provider_id=? AND o.accepted=1""", (provider_id,)):
+        observation = json.loads(row[0])
+        if observation["values"]["actual"] is not None:
+            published.add(observation["subject"]["reference_period"])
+    active = any(0 <= (now - instant(item["scheduled_at"])).total_seconds() <= 5400
+                 and item["reference_period"] not in published for item in schedule)
+    target = now + timedelta(seconds=300 if active else seconds)
+    future = [instant(item["scheduled_at"]) for item in schedule if now < instant(item["scheduled_at"]) < target]
+    return min([target, *future])
 
 
 def recover_sending(store: Store, now: datetime):
@@ -126,7 +147,7 @@ class LiveWorker:
             except (OSError, ValueError, RuntimeError):
                 with self.store.transaction():
                     self.store.conn.execute("UPDATE provider_state SET error='provider_fetch_failed',next_poll_at=? WHERE provider_id=?",
-                        (utc(now+timedelta(seconds=max(30, settings["poll_interval_seconds"]))), provider_id))
+                        (utc(next_provider_poll(self.store, provider_id, settings, now)), provider_id))
                 report["providers"][provider_id] = {"error": "provider_fetch_failed"}
                 continue
             receipt = now if explicit_clock else self.clock()
@@ -150,11 +171,12 @@ class LiveWorker:
                         quarantined += 1
                 self.store.conn.execute("""UPDATE provider_state SET initialized=1,last_success_at=?,next_poll_at=?,
                     error=?,checkpoint_json=? WHERE provider_id=?""", (
-                    utc(receipt), utc(receipt+timedelta(seconds=settings["poll_interval_seconds"])),
+                    utc(receipt), utc(next_provider_poll(self.store, provider_id, settings, receipt)),
                     "invalid_observations" if quarantined else None, canonical(batch.checkpoint), provider_id))
             report["providers"][provider_id] = {"observations": accepted, "quarantine": quarantined,
                                                "suppressed": len(diagnostics)}
         current = now if explicit_clock else self.clock()
+        check_release_delays(self.store, self.config, self.contracts, now=current)
         if chat.get("ok"):
             report["delivered_attempts"] = deliver_outbox(self.store, self.sender, now=current, destination=self.destination)
         with self.store.transaction():

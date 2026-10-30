@@ -129,7 +129,8 @@
                 "macro.release",
                 "macro.forecast_changed",
                 "macro.revised",
-                "scenario.probability_changed"
+                "scenario.probability_changed",
+                "macro.delayed"
               ]
             },
             "minItems": 1,
@@ -195,6 +196,13 @@
           "cooldown_seconds": {
             "type": "integer",
             "minimum": 0
+          },
+          "deduplicate_releases": {
+            "type": "boolean"
+          },
+          "delay_alert_seconds": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
