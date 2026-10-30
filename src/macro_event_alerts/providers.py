@@ -1,6 +1,6 @@
 """Public macro-calendar adapters. MQL5 web is undocumented and opt-in.
 
-Each fetch makes at most one HTTP request. Calendar timestamps are scheduled
+Request counts are bounded per adapter. Calendar timestamps are scheduled
 release times, never invented publication/update times. Missing periods in the
 MQL5 listing stay explicit ``unknown`` and its vendor release ID scopes identity.
 """
@@ -36,9 +36,21 @@ def capabilities(adapter: str) -> set[str]:
         return {"macro.release", "macro.forecast_changed", "macro.revised"} | (
             {"scenario.probability_changed"} if adapter == "fixture" else set()
         )
-    if adapter in {"xoomar", "cbr_web", "bls_eci"}:
+    if adapter in {"xoomar", "cbr_web", "bls_eci", "bls_macro", "eurostat", "bea", "fed", "dol_claims"}:
         return {"macro.release", "macro.revised"}
     return set()
+
+
+def request_count(settings: dict) -> int:
+    """Reserve the adapter's worst-case network cost before any request starts."""
+    adapter = settings["adapter"]
+    if adapter == "eurostat":
+        from .eurostat import request_count as count
+        return count(settings)
+    if adapter in {"bea", "fed", "dol_claims"}:
+        from .official_us import request_count as count
+        return count(settings)
+    return 2 if adapter in {"polymarket", "cbr_web"} else 1
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -241,10 +253,24 @@ def _xoomar(provider_id: str, settings: dict, now: datetime, checkpoint: dict | 
             if not start <= scheduled < end:
                 continue
             series, scale = selected
+            if series[2] == "percent" and series[1] == "meeting":
+                # XOOMAR explicitly names the meeting's date range. Normalize
+                # its final day only after it agrees with scheduledAt.
+                meeting = re.fullmatch(r"([A-Za-z]+) (\d{1,2})(?:-(\d{1,2}))?, (\d{4}) meeting", period)
+                if not meeting or meeting[1] not in _MONTHS:
+                    continue
+                date = datetime(int(meeting[4]), _MONTHS[meeting[1]], int(meeting[3] or meeting[2])).date()
+                if date != scheduled.date():
+                    continue
+                period = date.isoformat()
             actual = _number(row.get("actual"), series[2])
             if actual is not None and scheduled > now:
                 continue
             previous = _number(row.get("previous"), series[2])
+            if series[0] == "US.NFP.CHANGE":
+                actual = decimal_text(Decimal(actual) * 1000) if actual is not None else None
+                previous = decimal_text(Decimal(previous) * 1000) if previous is not None else None
+                scale = "units"
             record_id = "xoomar:" + sha256({"source": row.get("source"), "name": row["eventName"], "period": period})
             source_url = row.get("canonicalUrl", "https://xoomar.com/markets/calendar")
             if not isinstance(source_url, str) or not source_url.startswith("https://xoomar.com/markets/"):
@@ -270,7 +296,13 @@ def fetch(provider_id: str, settings: dict, *, now: datetime, checkpoint: dict |
     if adapter == "cbr_web":
         from .cbr import fetch as fetch_cbr
         return fetch_cbr(provider_id, settings, now=now, checkpoint=checkpoint)
-    if adapter == "bls_eci":
+    if adapter in {"bls_eci", "bls_macro"}:
         from .bls import fetch as fetch_bls
         return fetch_bls(provider_id, settings, now=now, checkpoint=checkpoint)
+    if adapter == "eurostat":
+        from .eurostat import fetch as fetch_eurostat
+        return fetch_eurostat(provider_id, settings, now=now, checkpoint=checkpoint)
+    if adapter in {"bea", "fed", "dol_claims"}:
+        from .official_us import fetch as fetch_official
+        return fetch_official(provider_id, settings, now=now, checkpoint=checkpoint)
     raise ValueError("unsupported live macro adapter")

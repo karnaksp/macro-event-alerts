@@ -81,7 +81,8 @@ def date_text(value: str | datetime) -> str:
 
 def source_link(source: dict) -> str:
     url = source["source_url"]
-    label = {"mql5_web": "MQL5", "xoomar": "XOOMAR", "polymarket": "Polymarket", "bls": "BLS"}.get(source["provider_id"])
+    label = {"mql5_web": "MQL5", "xoomar": "XOOMAR", "polymarket": "Polymarket", "bls": "BLS",
+             "eurostat": "Eurostat", "bea": "BEA", "fed": "Federal Reserve", "cbr": "Банк России"}.get(source["provider_id"])
     label = label or urlsplit(url).hostname or "Источник"
     return f'<a href="{escape(url, quote=True)}">{text(label, 60)}</a>'
 

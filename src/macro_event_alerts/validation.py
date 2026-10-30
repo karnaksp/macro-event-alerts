@@ -6,6 +6,7 @@ from functools import lru_cache
 from urllib.parse import urlsplit
 from pathlib import Path
 from decimal import Decimal
+from datetime import datetime, timezone
 import re
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -119,6 +120,32 @@ def config_semantics(config: dict) -> list[str]:
                     errors.append(f"invalid BLS release schedule: {provider_id}")
             if provider["daily_request_budget"] > 25:
                 errors.append(f"unregistered BLS daily request budget must not exceed 25: {provider_id}")
+        if provider["adapter"] == "bls_macro":
+            try:
+                from .bls import _macro_schedule
+                _, schedule = _macro_schedule(provider)
+                if not any(schedule.values()):
+                    raise ValueError("missing schedule")
+            except (ValueError, TypeError, KeyError, AttributeError):
+                errors.append(f"invalid BLS macro series or release schedule: {provider_id}")
+        if provider["adapter"] == "eurostat":
+            try:
+                from .eurostat import _schedule, request_count
+                request_count(provider)
+                _schedule(provider)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                errors.append(f"invalid Eurostat series or release schedule: {provider_id}")
+        if provider["adapter"] in {"bea", "fed"}:
+            try:
+                from .official_us import _adapter, scheduled_envelopes
+                module = _adapter(provider)
+                scheduled_envelopes(provider_id, provider, now=datetime(1970, 1, 1, tzinfo=timezone.utc),
+                                    definitions=module.DEFINITIONS, source_url=module.SCHEDULE_URL, existing=[])
+            except (ValueError, TypeError, KeyError, AttributeError):
+                errors.append(f"invalid official US release schedule: {provider_id}")
+    if sum(p["daily_request_budget"] for p in config["providers"].values()
+           if p["enabled"] and p["adapter"] in {"bls_eci", "bls_macro"}) > 25:
+        errors.append("combined unregistered BLS daily request budget must not exceed 25")
     for rule in config["rules"]:
         if rule["id"] in seen:
             errors.append(f"duplicate rule ID: {rule['id']}")

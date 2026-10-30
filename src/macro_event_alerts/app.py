@@ -57,14 +57,29 @@ def _subscription(store: Store, rule: dict, config: dict, at: str) -> dict:
     return dict(store.conn.execute("SELECT * FROM subscriptions WHERE subscription_id=?", (identity,)).fetchone())
 
 
-def _new_cbr_inflation_month(store: Store, observation: dict, provider: dict) -> bool:
-    """CBR publishes monthly results without an advance forecast calendar."""
+def _new_official_period(store: Store, observation: dict, provider: dict) -> bool:
+    """A new explicit period after a live baseline is a release, even without a calendar.
+
+    This does not turn a provider's first current value into a historical alert.
+    Vendor calendars with unknown periods cannot use this path.
+    """
     subject = observation["subject"]
-    if (provider["adapter"] != "cbr_web" or subject.get("series_id") != "RU.CPI.HEADLINE.YOY"
-            or observation["values"]["actual"] is None):
+    adapter = provider["adapter"]
+    if (subject["kind"] != "macro" or observation["values"]["actual"] is None
+            or adapter not in {"cbr_web", "bls_macro", "eurostat", "bea", "fed"}):
+        return False
+    if adapter == "cbr_web" and subject["series_id"] != "RU.CPI.HEADLINE.YOY":
         return False
     period = subject["reference_period"]
-    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", period) or period > observation["observed_at"][:7]:
+    observed = instant(observation["observed_at"])
+    if subject["frequency"] == "quarterly":
+        match = re.fullmatch(r"(\d{4})-Q([1-4])", period)
+        valid = bool(match and (int(match[1]), int(match[2])) <= (observed.year, (observed.month - 1) // 3 + 1))
+    elif subject["frequency"] == "meeting":
+        valid = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", period) and period <= observed.date().isoformat())
+    else:
+        valid = bool(re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", period) and period <= observation["observed_at"][:7])
+    if not valid:
         return False
     fields = ("country", "currency", "series_id", "frequency", "adjustment", "unit", "scale", "transformation")
     prior = []
@@ -108,7 +123,7 @@ def _ingest(store: Store, config: dict, contracts: Contracts, envelope: dict, *,
     version = (state["state_version"] if state else 0) + int(changed)
     original_id = state["original_release_event_id"] if state else None
     events = detect(previous, observation, state_version=version, original_release_event_id=original_id) if changed else []
-    if previous is None and (_new_cbr_inflation_month(store, observation, provider)
+    if previous is None and (_new_official_period(store, observation, provider)
                              or first_watched_release(store, config, observation)):
         events = [release_event(observation, version)]
     for event in events:

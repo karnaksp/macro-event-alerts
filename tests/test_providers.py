@@ -167,12 +167,21 @@ def test_xoomar_explicit_periods_units_and_one_request(monkeypatch):
     assert values["US.GDP.QOQ.ANNUALIZED"]["subject"]["reference_period"] == "2026-Q3"
     assert values["US.CPI.HEADLINE.YOY"]["subject"]["reference_period"] == "2026-09"
     payrolls = values["US.NFP.CHANGE"]
-    assert payrolls["subject"]["scale"] == "thousands"
-    assert payrolls["values"]["actual"] == "29"
+    assert payrolls["subject"]["scale"] == "units"
+    assert payrolls["values"]["actual"] == "29000"
     assert values["US.FED.TARGET.MIDPOINT"]["values"]["actual"] == "3.875"
+    assert values["US.FED.TARGET.MIDPOINT"]["subject"]["reference_period"] == "2026-10-28"
     assert all(item["values"]["forecast"] is None for item in values.values())
     assert "macro.forecast_changed" not in providers.capabilities("xoomar")
     assert batch.checkpoint["etag"] == '"calendar-v1"'
+
+
+def test_xoomar_does_not_merge_a_meeting_label_with_a_different_date(monkeypatch):
+    data = rows("xoomar_calendar.json")
+    next(row for row in data["data"] if row["eventName"] == "FOMC Rate Decision")["periodLabel"] = "October 27-29, 2026 meeting"
+    mock_response(monkeypatch, data)
+    batch = providers.fetch("xoomar", settings("xoomar"), now=NOW)
+    assert not any(e["observation"]["subject"]["series_id"] == "US.FED.TARGET.MIDPOINT" for e in batch.envelopes)
 
 
 def test_xoomar_etag_reused_only_for_identical_window(monkeypatch):

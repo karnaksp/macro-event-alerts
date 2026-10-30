@@ -2,6 +2,23 @@
 
 Проверено 30 октября 2026. Реальные API и Telegram проверялись отдельно от offline tests; credentials и chat ID исключены из этого отчёта.
 
+## Расширение официальных источников после ECI
+
+Проверено 30 октября 2026 в 17:57 CET:
+
+- `uv run --locked pytest -q`: **387 passed**. Новые проверки покрывают точные source mappings, пропущенные базы/периоды, JSON-stat dimensions, parsing BEA/Fed, первый новый период после тихого baseline, одинаковый факт из derived/reported, несовместимые определения, частично опубликованный BLS batch и предварительное резервирование бюджета при HTTP failure/restart.
+- `uv run --locked python scripts/validate_contracts.py`: PASS — 4 schemas, 6 positive fixtures, 1 config, 23 negative cases. Live config, Compose и `git diff --check` — PASS.
+- Один `docker compose build alerts` и один offline restart smoke: PASS, UID10001, credentials отсутствуют, два replay-процесса сохраняют 7 events и 6 dry-run jobs.
+- Реальный read-only fetch нового образа с обычным TLS: BLS — 45 observations / 11 published за один POST; Eurostat — 32 / 9 за пять запросов; BEA — 9 / 5 за три; Fed — 2 / 2 за два. Все 88 observations прошли contract validation. Future schedules учитываются отдельно от опубликованных фактов.
+- SQLite backup через штатный read-only backup API, `quick_check=ok`; перед переключением сделан ещё один финальный backup. На финальной копии базы без сети и Telegram credentials загрузка тех же 88 наблюдений сохранила events/outbox/quarantine **23 / 1 / 0**, event IDs не изменились; исторических delay warnings нет.
+- После `docker compose up --no-build -d alerts` новые live providers успешно initialized: BLS в 16:57:02 UTC, Eurostat 16:57:04, BEA 16:57:06, Fed 16:57:07. Для всех `error=null`, `quarantine=0`; первый tick `delivered_attempts=0`, `telegram_ready=true`. CBR, MQL5 и Polymarket также продолжили успешные опросы.
+- CLI health: `healthy=true`, `telegram_ready=true`, `sources_ready=true`. Events/outbox/quarantine остались **23 / 1 / 0**. Ручного Telegram сообщения не отправляли.
+- Диагностические запросы включены в сохранённый расход: BLS 9 (ранние 5, два исследовательских, один container probe, один live); Eurostat 10, BEA 6, Fed 4. Общий BLS budget 24/day сохранён. Предыдущий образ удержан как `macro-event-alerts:before-official-expansion`.
+
+Официальные источники покрывают 29 canonical rows: BLS 11, Eurostat 9, BEA 5, Fed 2, CBR 2. Все правила результатов включают delay 300 и deduplication. Китай, PMI, ECB decisions, retail/claims США остаются на прежнем календарном источнике. Для DOL проверен только opt-in parser: live выключен из-за устаревшего факта. Census требует зарегистрированный ключ, регистрации не выполнялись.
+
+Будущий новый релиз ещё не наблюдался, его фактическая задержка не измерена. BLS/Eurostat расписания являются проверенным снимком и требуют продления. Eurostat API документирует два обновления в сутки; API polling не доказывает мгновенную публикацию. См. [точные mappings и ограничения](sources.md).
+
 ## ECI: основной BLS и контроль задержки
 
 Обновлено 30 октября 2026 в 17:35 CET после инцидента: MQL5 вернул пустой ActualValue/Processed=0 в 36 опросах после 13:30 CET, включая 16:30:30. Первый факт 0,8% получен в 16:35:38; единственная попытка Telegram завершилась в том же tick до 16:35:49. Это свидетельство задержки получения ответа MQL5, без доказательства причины его кеширования или времени обновления сайта.

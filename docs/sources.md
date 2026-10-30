@@ -1,6 +1,29 @@
 # Источники и возможности
 
-Проверено по документации поставщиков 30 октября 2026. Реализованы BLS ECI API, XOOMAR, MQL5 web, CBR и Polymarket; остальные адаптеры запланированы; наличие API не означает подтверждённое покрытие каждой серии или SLA. Лицензия кода Apache 2.0 не даёт прав на перепубликацию данных поставщиков.
+Проверено по документации поставщиков 30 октября 2026. Реализованы BLS macro API, BEA/Fed publications, Eurostat, XOOMAR, MQL5 web, CBR и Polymarket. Наличие API не означает подтверждённый SLA. Лицензия кода Apache 2.0 не даёт прав на перепубликацию данных поставщиков.
+
+## Официальные источники остальных показателей
+
+Включены 27 рядов BLS/BEA/Fed/Eurostat плюс два ранее включённых ряда Банка России. MQL5/XOOMAR остаются резервами там, где определения совпадают; forecast сохраняет своего поставщика. Все правила результатов имеют один контроль отсутствующего факта через 300 секунд для заранее наблюдавшегося выпуска.
+
+| Источник | Проверенный mapping | Запросов за fetch |
+| --- | --- | --- |
+| BLS | ECI `CIS1010000000000Q`; CPI `CUSR0000SA0`/`CUSR0000SA0L1E` для SA MoM, `CUUR0000SA0`/`CUUR0000SA0L1E` для NSA YoY | Один POST для всех 11 рядов, общий budget 24/day |
+| BLS | PPI final demand `WPSFD4`/`WPUFD4`; core без foods/energy `WPSFD49104`/`WPUFD49104` | В том же batch; `FD49116` исключает также trade и не подставляется |
+| BLS | NFP `CES0000000001`: разность соседних уровней ×1000 людей; unemployment `LNS14000000`: опубликованный SA процент | В том же batch |
+| BEA | Headline/core PCE MoM/YoY и real GDP QoQ SAAR из актуальных [публикаций](https://www.bea.gov/news/current-releases) | 3: index, PCE, GDP |
+| Fed | [FOMC statement](https://www.federalreserve.gov/feeds/press_monetary.xml): upper bound и `(lower+upper)/2`, transformation=`range_to_midpoint` | 2: RSS, statement |
+| Eurostat | EA21: HICP `prc_hicp_minr`, GDP `namq_10_gdp`, unemployment `une_rt_m`, retail `sts_trtu_m`, industrial production `sts_inpr_m` | 5, по одному на dataset |
+
+[BLS API FAQ](https://www.bls.gov/developers/api_faqs.htm) ограничивает anonymous API 25 запросами/сутки и 25 рядами на запрос. Budget общий, включая ошибки; опрос 5 минут ограничен 90 минутами после явно настроенного релиза, вне окна — 6 часов с пробуждением в назначенное время. Следующие три месячных цикла проверены по календарям [jobs](https://www.bls.gov/schedule/news_release/empsit.htm), [CPI](https://www.bls.gov/schedule/news_release/cpi.htm), [PPI](https://www.bls.gov/schedule/news_release/ppi.htm). Проверенный список дат нужно продлевать и сверять при переносах.
+
+CPI/PPI MoM/YoY выводятся из точных индексов как `(current-base)/base*100`, округление half-up до 0.1, с сохранением input rows и transformation. [PPI mapping](https://www.bls.gov/ppi/fd-id/ppi-final-demand-intermediate-demand-aggregation-indexes-by-title-and-series-id.htm) и [правила вычисления](https://www.bls.gov/opub/hom/ppi/calculation.htm) проверены отдельно. В реальном ответе BLS October 2025 CPI отмечен как unavailable: без этой базы October 2026 YoY остаётся пустым, резерв может предоставить самостоятельный факт. Пропуск не заменяется соседним месяцем.
+
+Eurostat использует EA21, а не EA20; с 2026 HICP перешёл на [ECOICOP2](https://ec.europa.eu/eurostat/web/hicp/information-data). Core `TOT_X_NRG_FOOD` исключает energy, food, alcohol, tobacco. GDP/retail/IP используют SCA, unemployment SA, HICP NSA. JSON-stat dimension codes и единицы проверяются; sparse missing не становится нулём. [API](https://ec.europa.eu/eurostat/web/user-guides/data-browser/api-data-access/api-introduction) документирует обновления в 11:00 и 23:00 CET, поэтому доступность API не обещает мгновенный факт. Даты/периоды из [календаря](https://ec.europa.eu/eurostat/news/euro-indicators/release-calendar) заданы явно с [временем 11:00 CET](https://ec.europa.eu/eurostat/about-us/impartiality-protocol); timezone Europe/Luxembourg преобразован в UTC. Flash/final и оценки GDP одного периода сохраняют identity и могут дать revision. [Повторное использование](https://ec.europa.eu/eurostat/web/main/help/copyright-notice) требует attribution.
+
+BEA/Fed читаются через публичный HTML/RSS без регистрации. Embargo/release clock — scheduled_at, время фактического обновления неизвестно. BEA сообщает [следующий PCE-релиз](https://www.bea.gov/news/2026/personal-income-and-outlays-september-2026); новая дата GDP того же квартала не отменяет уже опубликованный факт. Период Fed — явная дата решения, XOOMAR meeting label нормализуется только после совпадения с scheduledAt. BEA/Fed опрашиваются раз в 5 минут; изменившаяся верстка даёт ошибку источника и сохраняет резерв.
+
+Пока остаются MQL5: Китай, ISM/S&P PMI, ECB decisions, retail/claims США. [Census](https://content.govdelivery.com/accounts/USCENSUS/bulletins/41aaf23) требует зарегистрированный ключ; регистрации не выполнялись. DOL XML adapter реализован opt-in, но выключен: [публичная форма](https://oui.doleta.gov/unemploy/claims.asp) на 30.10 вернула последний числовой claims за 03.10. Дневные уровни ECB не идентифицируют неизменившееся решение заседания; неподтверждённые mapping/часы не выдумываются.
 
 | Источник | Доступ | Данные | Место в плане / ограничения |
 | --- | --- | --- | --- |
@@ -10,8 +33,8 @@
 | [MQL5 web calendar](https://www.mql5.com/en/economic-calendar) | Общедоступный сайт | Поля календаря и прогнозов | Недокументированный HTTP endpoint `/economic-calendar/content`: эксперимент, явно включён в config.live.yaml; квоты/SLA не подтверждены. Web и MT5 timezone нельзя отождествлять. |
 | [Polymarket](https://docs.polymarket.com/getting-started/api) | Public market data без credentials | Метаданные исходов, цены, стакан | Live scenario adapter: точный market/outcome ID, правила разрешения, midpoint/last trade, спред и ликвидность. Это рыночная цена отдельного контракта. |
 | [Kalshi](https://docs.kalshi.com/getting_started/quick_start_market_data) | Несколько публичных REST endpoints без ключа | events, markets, orderbook | Следующий scenario adapter. Не предполагаем анонимный доступ ко всему API или WebSocket. |
-| [BLS ECI API](https://data.bls.gov/publicAPI/v2/timeseries/data/CIS1010000000000Q) | Без ключа, [25 запросов/сутки](https://www.bls.gov/developers/api_faqs.htm) | Факт ECI кв/кв, квартал, предыдущий результат | Основной источник ECI; live budget 24/сутки, MQL5 остаётся резервным. API доступен; HTML/RSS BLS из runtime возвращали 403. Самое раннее обновление и SLA не подтверждены. |
-| [BEA](https://www.bea.gov/news), [Federal Reserve](https://www.federalreserve.gov/feeds/feeds.htm) | Бесплатные публикации и API/RSS | Официальные факты, пересмотры, решения | Контроль результатов и позднейшие адаптеры. Не дают универсальный consensus; доступность и задержка API отличаются от времени пресс-релиза. |
+| [BLS macro API](https://data.bls.gov/publicAPI/v2/timeseries/data/) | Без ключа, [25 запросов/сутки](https://www.bls.gov/developers/api_faqs.htm) | ECI, CPI/PPI, NFP, unemployment | Основной источник 11 рядов; общий live budget 24/сутки, календарные источники остаются резервными. API доступен; HTML/RSS BLS из runtime возвращали 403. Самое раннее обновление и SLA не подтверждены. |
+| [BEA](https://www.bea.gov/news), [Federal Reserve](https://www.federalreserve.gov/feeds/feeds.htm) | Бесплатные публикации и RSS | Официальные факты, пересмотры, решения | Live HTML/RSS adapters; не дают универсальный consensus; доступность данных отличается от времени пресс-релиза. |
 | [FRED](https://fred.stlouisfed.org/docs/api/fred/) | Бесплатный API с ключом | История, vintages, series | История/пересмотры; не обещает самый ранний результат и не даёт consensus. Нужны преобразования series. |
 | [CME FedWatch](https://www.cmegroup.com/market-data/market-data-api/fedwatch-api.html) | Платный API | Вероятности ставок по фьючерсам | Опциональное расширение: EOD и intraday — разные продукты. Бесплатную веб-страницу не считаем стабильным бесплатным API. |
 

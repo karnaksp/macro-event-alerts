@@ -145,7 +145,8 @@
             "reported",
             "level_to_change",
             "index_to_mom",
-            "index_to_yoy"
+            "index_to_yoy",
+            "range_to_midpoint"
           ]
         }
       },

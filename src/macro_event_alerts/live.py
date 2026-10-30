@@ -35,19 +35,25 @@ def fetch_live(provider_id: str, settings: dict, *, now: datetime, checkpoint=No
 
 def next_provider_poll(store: Store, provider_id: str, settings: dict, now: datetime) -> datetime:
     seconds = settings["poll_interval_seconds"]
-    if settings["adapter"] != "bls_eci":
+    if settings["adapter"] not in {"bls_eci", "bls_macro", "eurostat", "bea", "fed"}:
         return now + timedelta(seconds=seconds)
-    # The unregistered BLS API permits only 25 queries/day. Reserve frequent
-    # checks for the release window; do not spend that budget overnight.
-    schedule = settings["options"]["schedule"]
+    # Frequent checks are bounded to known release windows. In particular,
+    # the unregistered BLS API permits only 25 queries/day across all series.
+    schedule = list(settings["options"].get("schedule", []))
     published = set()
     for row in store.conn.execute("""SELECT o.body_json FROM subject_state s JOIN observations o
         ON o.observation_id=s.observation_id WHERE o.provider_id=? AND o.accepted=1""", (provider_id,)):
         observation = json.loads(row[0])
+        subject = observation["subject"]
+        due = observation["values"]["scheduled_at"]
+        if due:
+            schedule.append({"series_ids": [subject["series_id"]],
+                             "reference_period": subject["reference_period"], "scheduled_at": due})
         if observation["values"]["actual"] is not None:
-            published.add(observation["subject"]["reference_period"])
+            published.add((subject["series_id"], subject["reference_period"]))
     active = any(0 <= (now - instant(item["scheduled_at"])).total_seconds() <= 5400
-                 and item["reference_period"] not in published for item in schedule)
+                 and any((series, item["reference_period"]) not in published
+                         for series in item.get("series_ids", ["US.ECI.QOQ"])) for item in schedule)
     target = now + timedelta(seconds=300 if active else seconds)
     future = [instant(item["scheduled_at"]) for item in schedule if now < instant(item["scheduled_at"]) < target]
     return min([target, *future])
@@ -131,7 +137,7 @@ class LiveWorker:
                 continue
             date = now.date().isoformat()
             used = row["requests_today"] if row["request_date"] == date else 0
-            cost = 2 if settings["adapter"] in {"polymarket", "cbr_web"} else 1
+            cost = providers.request_count(settings)
             if used + cost > settings["daily_request_budget"]:
                 midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
                 with self.store.transaction():

@@ -21,7 +21,7 @@ tags:
 ## Normative Behavior
 
 1. WHEN адаптер получает ответ, адаптер MUST сохранить provenance и нормализовать наблюдение по входной схеме.
-2. WHEN detector впервые видит субъект, detector MUST сохранить baseline без доменного алерта. Исключение: CBR CPI без дорелизного календаря MUST создать release для строго более нового отчётного месяца после существующего live baseline той же серии/единиц/валюты. Первый месяц, более старые периоды и backfill не создают такое событие.
+2. WHEN detector впервые видит субъект, detector MUST сохранить baseline без доменного алерта. Исключение: официальные CBR CPI, BLS macro, BEA, Eurostat и Fed MUST создать release для строго более нового явного периода после существующего live baseline той же серии/единиц/валюты/частоты/корректировки/transformation. Первый период, более старые периоды и backfill не создают такое событие. Неизвестный период vendor calendar не восстанавливается по дате публикации.
 3. WHEN известный live выпуск впервые получает actual, detector MUST создать `macro.release` независимо от равенства прошлому периоду.
 4. WHEN два числовых дорелизных прогноза одного origin различаются, detector MUST создать `macro.forecast_changed`.
 5. WHEN actual опубликован, detector MUST прекратить дорелизные алерты прогноза этого выпуска.
@@ -70,3 +70,6 @@ tags:
 P1 проверяет baseline, порядок, транзакции и crash/restart через `@tests/`; live-provider mappings остаются последующими этапами.
 Ingestion MUST отклонять source_updated_at и published_at позже observed_at: будущая дата не становится baseline.
 Ingestion MUST отклонять actual и published_at для scheduled/cancelled наблюдений.
+
+- range_to_midpoint MUST обозначать арифметический midpoint опубликованных нижней/верхней границ Fed.
+- Derived CPI/PPI percent changes, NFP monthly level change и Fed midpoint MAY коррелироваться с reported только для явного списка канонических серий и совпадающих остальных измерений; source transformations остаются разными.

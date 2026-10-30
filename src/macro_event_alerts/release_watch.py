@@ -10,13 +10,32 @@ from .engine import delayed_event
 from .render import render
 
 
+def equivalent_transformation(a: dict, b: dict) -> bool:
+    if a["transformation"] == b["transformation"]:
+        return True
+    # These exact canonical metrics have the same meaning when computed from
+    # their verified official levels. Never treat arbitrary transforms as peers.
+    series = a["series_id"]
+    derived = None
+    if series in {f"US.{family}.{kind}.{change}" for family in ("CPI", "PPI")
+                  for kind in ("HEADLINE", "CORE") for change in ("MOM", "YOY")}:
+        derived = {"MOM": "index_to_mom", "YOY": "index_to_yoy"}.get(series.rsplit(".", 1)[-1])
+    elif series == "US.NFP.CHANGE":
+        derived = "level_to_change"
+    elif series == "US.FED.TARGET.MIDPOINT":
+        derived = "range_to_midpoint"
+    return derived is not None and {a["transformation"], b["transformation"]} == {"reported", derived}
+
+
 def same_release(left: dict, right: dict) -> bool:
     """Correlate only explicitly configured peers with the same metric and release clock."""
     a, b = left["subject"], right["subject"]
     if a["kind"] != "macro" or b["kind"] != "macro":
         return False
-    fields = ("country", "currency", "series_id", "frequency", "unit", "scale", "transformation")
+    fields = ("country", "currency", "series_id", "frequency", "unit", "scale")
     if any(a[field] != b[field] for field in fields):
+        return False
+    if not equivalent_transformation(a, b):
         return False
     for field in ("reference_period", "adjustment"):
         if a[field] != "unknown" and b[field] != "unknown" and a[field] != b[field]:

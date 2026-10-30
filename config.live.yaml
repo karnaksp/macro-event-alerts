@@ -1,4 +1,6 @@
-# Public read-only APIs; no trading credentials or paid subscriptions.
+# Public official sources with calendar fallback; no paid subscriptions or trading credentials.
+# Release schedules verified 2026-10-30; references and limitations: docs/sources.md.
+# BLS shares one 24/day budget; known release windows poll every 5min for 90min.
 schema_version: '1.0'
 service:
   state_path: /data/state.db
@@ -11,147 +13,314 @@ telegram:
   dry_run: false
 providers:
   bls:
-    adapter: bls_eci
+    adapter: bls_macro
     enabled: true
     experimental: false
-    poll_interval_seconds: 21600 # 6h outside the release window; 5min for 90min after due.
-    daily_request_budget: 24 # Unregistered BLS limit: 25/day, including diagnostics.
+    poll_interval_seconds: 21600
+    daily_request_budget: 24
     options:
-      # Verified at https://www.bls.gov/schedule/news_release/eci.htm on 2026-10-30.
-      # Explicit calendar snapshot; do not infer release dates from quarter ends.
       schedule:
-        - {reference_period: 2026-Q3, scheduled_at: '2026-10-30T12:30:00Z'}
-        - {reference_period: 2026-Q4, scheduled_at: '2027-01-29T13:30:00Z'}
-        - {reference_period: 2027-Q1, scheduled_at: '2027-04-30T12:30:00Z'}
-        - {reference_period: 2027-Q2, scheduled_at: '2027-07-30T12:30:00Z'}
-        - {reference_period: 2027-Q3, scheduled_at: '2027-10-29T12:30:00Z'}
+      - reference_period: 2026-Q3
+        scheduled_at: '2026-10-30T12:30:00Z'
+      - reference_period: 2026-Q4
+        scheduled_at: '2027-01-29T13:30:00Z'
+      - reference_period: 2027-Q1
+        scheduled_at: '2027-04-30T12:30:00Z'
+      - reference_period: 2027-Q2
+        scheduled_at: '2027-07-30T12:30:00Z'
+      - reference_period: 2027-Q3
+        scheduled_at: '2027-10-29T12:30:00Z'
+      - series_ids: &id001 [US.NFP.CHANGE, US.UNEMPLOYMENT.RATE]
+        reference_period: 2026-10
+        scheduled_at: '2026-11-06T13:30:00Z'
+      - series_ids: *id001
+        reference_period: 2026-11
+        scheduled_at: '2026-12-04T13:30:00Z'
+      - series_ids: *id001
+        reference_period: 2026-12
+        scheduled_at: '2027-01-08T13:30:00Z'
+      - series_ids: &id002 [US.CPI.HEADLINE.MOM, US.CPI.HEADLINE.YOY, US.CPI.CORE.MOM, US.CPI.CORE.YOY]
+        reference_period: 2026-10
+        scheduled_at: '2026-11-10T13:30:00Z'
+      - series_ids: *id002
+        reference_period: 2026-11
+        scheduled_at: '2026-12-10T13:30:00Z'
+      - series_ids: *id002
+        reference_period: 2026-12
+        scheduled_at: '2027-01-13T13:30:00Z'
+      - series_ids: &id003 [US.PPI.HEADLINE.MOM, US.PPI.HEADLINE.YOY, US.PPI.CORE.MOM, US.PPI.CORE.YOY]
+        reference_period: 2026-10
+        scheduled_at: '2026-11-13T13:30:00Z'
+      - series_ids: *id003
+        reference_period: 2026-11
+        scheduled_at: '2026-12-15T13:30:00Z'
+      - series_ids: *id003
+        reference_period: 2026-12
+        scheduled_at: '2027-01-14T13:30:00Z'
+      series: [US.ECI.QOQ, US.CPI.HEADLINE.MOM, US.CPI.HEADLINE.YOY, US.CPI.CORE.MOM, US.CPI.CORE.YOY, US.PPI.HEADLINE.MOM,
+        US.PPI.HEADLINE.YOY, US.PPI.CORE.MOM, US.PPI.CORE.YOY, US.NFP.CHANGE, US.UNEMPLOYMENT.RATE]
+  eurostat:
+    adapter: eurostat
+    enabled: true
+    experimental: false
+    poll_interval_seconds: 900
+    daily_request_budget: 1000
+    options:
+      series_ids: [EA.HICP.HEADLINE.MOM, EA.HICP.HEADLINE.YOY, EA.HICP.CORE.MOM, EA.HICP.CORE.YOY, EA.GDP.QOQ, EA.GDP.YOY,
+        EA.UNEMPLOYMENT.RATE, EA.RETAIL.HEADLINE.MOM, EA.INDUSTRIAL.PRODUCTION.MOM]
+      schedule:
+      - series_ids: &id004 [EA.HICP.HEADLINE.MOM, EA.HICP.HEADLINE.YOY, EA.HICP.CORE.MOM, EA.HICP.CORE.YOY]
+        reference_period: 2026-10
+        scheduled_at: '2026-11-04T10:00:00Z'
+      - series_ids: *id004
+        reference_period: 2026-11
+        scheduled_at: '2026-12-01T10:00:00Z'
+      - series_ids: *id004
+        reference_period: 2026-12
+        scheduled_at: '2027-01-06T10:00:00Z'
+      - series_ids: &id005 [EA.GDP.QOQ, EA.GDP.YOY]
+        reference_period: 2026-Q3
+        scheduled_at: '2026-10-30T10:00:00Z'
+      - series_ids: *id005
+        reference_period: 2026-Q4
+        scheduled_at: '2027-01-29T10:00:00Z'
+      - series_ids: &id006 [EA.UNEMPLOYMENT.RATE]
+        reference_period: 2026-09
+        scheduled_at: '2026-10-30T10:00:00Z'
+      - series_ids: *id006
+        reference_period: 2026-10
+        scheduled_at: '2026-12-02T10:00:00Z'
+      - series_ids: *id006
+        reference_period: 2026-11
+        scheduled_at: '2027-01-07T10:00:00Z'
+      - series_ids: *id006
+        reference_period: 2026-12
+        scheduled_at: '2027-02-01T10:00:00Z'
+      - series_ids: &id007 [EA.RETAIL.HEADLINE.MOM]
+        reference_period: 2026-09
+        scheduled_at: '2026-11-06T10:00:00Z'
+      - series_ids: *id007
+        reference_period: 2026-10
+        scheduled_at: '2026-12-04T10:00:00Z'
+      - series_ids: *id007
+        reference_period: 2026-11
+        scheduled_at: '2027-01-08T10:00:00Z'
+      - series_ids: &id008 [EA.INDUSTRIAL.PRODUCTION.MOM]
+        reference_period: 2026-09
+        scheduled_at: '2026-11-16T10:00:00Z'
+      - series_ids: *id008
+        reference_period: 2026-10
+        scheduled_at: '2026-12-15T10:00:00Z'
+      - series_ids: *id008
+        reference_period: 2026-11
+        scheduled_at: '2027-01-14T10:00:00Z'
+  bea:
+    adapter: bea
+    enabled: true
+    experimental: false
+    poll_interval_seconds: 300
+    daily_request_budget: 1000
+    options: {}
+  fed:
+    adapter: fed
+    enabled: true
+    experimental: false
+    poll_interval_seconds: 300
+    daily_request_budget: 600
+    options: {}
   xoomar:
     adapter: xoomar
     enabled: true
     experimental: false
     poll_interval_seconds: 600
     daily_request_budget: 200
-    options: {look_back_days: 2, look_ahead_days: 14}
+    options:
+      look_back_days: 2
+      look_ahead_days: 14
   mql5_web:
     adapter: mql5_web
     enabled: true
-    experimental: true # Undocumented web transport; opt-in explicitly here.
+    experimental: true
     poll_interval_seconds: 300
     daily_request_budget: 400
-    options: {look_back_days: 2, look_ahead_days: 14, countries: [US, CN, EA]}
+    options:
+      look_back_days: 2
+      look_ahead_days: 14
+      countries: [US, CN, EA]
   cbr:
     adapter: cbr_web
     enabled: true
-    experimental: true # Public official HTML pages; no forecast data.
+    experimental: true
     poll_interval_seconds: 900
-    daily_request_budget: 300 # Two page requests per fetch.
+    daily_request_budget: 300
     options: {}
   polymarket:
     adapter: polymarket
     enabled: true
     experimental: false
     poll_interval_seconds: 60
-    daily_request_budget: 3000 # Reserves two requests per metadata + book fetch.
-    options: {market_id: '3215006', outcome: 'Yes'}
+    daily_request_budget: 3000
+    options:
+      market_id: '3215006'
+      outcome: 'Yes'
 rules:
-  - id: eci-results
-    enabled: true
-    provider_ids: [bls, mql5_web]
-    event_types: [macro.release, macro.revised, macro.delayed]
-    series_ids: [US.ECI.QOQ]
-    contract_ids: []
-    deduplicate_releases: true
-    delay_alert_seconds: 300
-    min_change_pp: null
-    cooldown_seconds: 0
-    comparison_window_seconds: 86400
-    max_observation_age_seconds: 7200
-    max_spread_pp: null
-    min_liquidity_usd: null
-  - id: macro-results-xoomar
-    enabled: true
-    provider_ids: [xoomar]
-    event_types: [macro.release, macro.revised]
-    series_ids: [US.CPI.HEADLINE.YOY, US.PCE.HEADLINE.YOY, US.NFP.CHANGE, US.GDP.QOQ.ANNUALIZED, US.FED.TARGET.MIDPOINT]
-    contract_ids: []
-    min_change_pp: null
-    cooldown_seconds: 0
-    comparison_window_seconds: 86400
-    max_observation_age_seconds: 7200
-    max_spread_pp: null
-    min_liquidity_usd: null
-  - id: macro-results-mql5
-    enabled: true
-    provider_ids: [mql5_web]
-    event_types: [macro.release, macro.revised]
-    series_ids: [US.CPI.HEADLINE.MOM, US.CPI.CORE.MOM, US.CPI.CORE.YOY, US.PCE.HEADLINE.MOM, US.PCE.CORE.MOM, US.PCE.CORE.YOY, US.UNEMPLOYMENT.RATE, US.PPI.HEADLINE.MOM, US.PPI.HEADLINE.YOY, US.PPI.CORE.MOM, US.PPI.CORE.YOY, US.RETAIL.HEADLINE.MOM, US.RETAIL.EX_AUTOS.MOM, US.JOBLESS.INITIAL.CLAIMS, US.ISM.MANUFACTURING.PMI, US.ISM.SERVICES.PMI]
-    contract_ids: []
-    min_change_pp: null
-    cooldown_seconds: 0
-    comparison_window_seconds: 86400
-    max_observation_age_seconds: 7200
-    max_spread_pp: null
-    min_liquidity_usd: null
-  - id: forecast-changes-mql5
-    enabled: true
-    provider_ids: [mql5_web]
-    event_types: [macro.forecast_changed]
-    series_ids: [US.CPI.HEADLINE.MOM, US.CPI.HEADLINE.YOY, US.CPI.CORE.MOM, US.CPI.CORE.YOY, US.PCE.HEADLINE.MOM, US.PCE.HEADLINE.YOY, US.PCE.CORE.MOM, US.PCE.CORE.YOY, US.NFP.CHANGE, US.UNEMPLOYMENT.RATE, US.GDP.QOQ.ANNUALIZED, US.FED.TARGET.UPPER, US.ECI.QOQ, US.PPI.HEADLINE.MOM, US.PPI.HEADLINE.YOY, US.PPI.CORE.MOM, US.PPI.CORE.YOY, US.RETAIL.HEADLINE.MOM, US.RETAIL.EX_AUTOS.MOM, US.JOBLESS.INITIAL.CLAIMS, US.ISM.MANUFACTURING.PMI, US.ISM.SERVICES.PMI]
-    contract_ids: []
-    min_change_pp: null
-    cooldown_seconds: 0
-    comparison_window_seconds: 86400
-    max_observation_age_seconds: 7200
-    max_spread_pp: null
-    min_liquidity_usd: null
-  - id: fed-december-repricing
-    enabled: true
-    provider_ids: [polymarket]
-    event_types: [scenario.probability_changed]
-    series_ids: []
-    contract_ids: ['3215006']
-    min_change_pp: '5'
-    cooldown_seconds: 1800
-    comparison_window_seconds: 3600
-    max_observation_age_seconds: 300
-    max_spread_pp: '5'
-    min_liquidity_usd: '10000'
-
-  - id: regional-results-mql5
-    enabled: true
-    provider_ids: ["mql5_web"]
-    event_types: ["macro.release", "macro.revised"]
-    series_ids: ["CN.CPI.HEADLINE.MOM", "CN.CPI.HEADLINE.YOY", "CN.PPI.HEADLINE.YOY", "CN.GDP.QOQ", "CN.GDP.YOY", "CN.NBS.MANUFACTURING.PMI", "CN.NBS.NON_MANUFACTURING.PMI", "CN.INDUSTRIAL.PRODUCTION.YOY", "CN.RETAIL.HEADLINE.YOY", "CN.UNEMPLOYMENT.RATE", "EA.HICP.HEADLINE.MOM", "EA.HICP.HEADLINE.YOY", "EA.HICP.CORE.MOM", "EA.HICP.CORE.YOY", "EA.GDP.QOQ", "EA.GDP.YOY", "EA.UNEMPLOYMENT.RATE", "EA.RETAIL.HEADLINE.MOM", "EA.INDUSTRIAL.PRODUCTION.MOM", "EA.ECB.DEPOSIT.RATE", "EA.ECB.MAIN_REFINANCING.RATE", "EA.SP_GLOBAL.MANUFACTURING.PMI", "EA.SP_GLOBAL.SERVICES.PMI", "EA.SP_GLOBAL.COMPOSITE.PMI"]
-    contract_ids: []
-    min_change_pp: null
-    cooldown_seconds: 0
-    comparison_window_seconds: 86400
-    max_observation_age_seconds: 7200
-    max_spread_pp: null
-    min_liquidity_usd: null
-
-  - id: regional-forecasts-mql5
-    enabled: true
-    provider_ids: ["mql5_web"]
-    event_types: ["macro.forecast_changed"]
-    series_ids: ["CN.CPI.HEADLINE.MOM", "CN.CPI.HEADLINE.YOY", "CN.PPI.HEADLINE.YOY", "CN.GDP.QOQ", "CN.GDP.YOY", "CN.NBS.MANUFACTURING.PMI", "CN.NBS.NON_MANUFACTURING.PMI", "CN.INDUSTRIAL.PRODUCTION.YOY", "CN.RETAIL.HEADLINE.YOY", "CN.UNEMPLOYMENT.RATE", "EA.HICP.HEADLINE.MOM", "EA.HICP.HEADLINE.YOY", "EA.HICP.CORE.MOM", "EA.HICP.CORE.YOY", "EA.GDP.QOQ", "EA.GDP.YOY", "EA.UNEMPLOYMENT.RATE", "EA.RETAIL.HEADLINE.MOM", "EA.INDUSTRIAL.PRODUCTION.MOM", "EA.ECB.DEPOSIT.RATE", "EA.ECB.MAIN_REFINANCING.RATE", "EA.SP_GLOBAL.MANUFACTURING.PMI", "EA.SP_GLOBAL.SERVICES.PMI", "EA.SP_GLOBAL.COMPOSITE.PMI"]
-    contract_ids: []
-    min_change_pp: null
-    cooldown_seconds: 0
-    comparison_window_seconds: 86400
-    max_observation_age_seconds: 7200
-    max_spread_pp: null
-    min_liquidity_usd: null
-
-  - id: russia-results-cbr
-    enabled: true
-    provider_ids: ["cbr"]
-    event_types: ["macro.release", "macro.revised"]
-    series_ids: ["RU.CBR.KEY_RATE", "RU.CPI.HEADLINE.YOY"]
-    contract_ids: []
-    min_change_pp: null
-    cooldown_seconds: 0
-    comparison_window_seconds: 86400
-    max_observation_age_seconds: 7200
-    max_spread_pp: null
-    min_liquidity_usd: null
+- id: eci-results
+  enabled: true
+  provider_ids: [bls, mql5_web]
+  event_types: [macro.release, macro.revised, macro.delayed]
+  series_ids: [US.ECI.QOQ]
+  contract_ids: &id009 []
+  deduplicate_releases: true
+  delay_alert_seconds: 300
+  min_change_pp: null
+  cooldown_seconds: 0
+  comparison_window_seconds: 86400
+  max_observation_age_seconds: 7200
+  max_spread_pp: null
+  min_liquidity_usd: null
+- id: bls-results
+  enabled: true
+  provider_ids: [bls, xoomar, mql5_web]
+  event_types: &id010 [macro.release, macro.revised, macro.delayed]
+  series_ids: [US.CPI.HEADLINE.MOM, US.CPI.HEADLINE.YOY, US.CPI.CORE.MOM, US.CPI.CORE.YOY, US.PPI.HEADLINE.MOM,
+    US.PPI.HEADLINE.YOY, US.PPI.CORE.MOM, US.PPI.CORE.YOY, US.NFP.CHANGE, US.UNEMPLOYMENT.RATE]
+  contract_ids: *id009
+  deduplicate_releases: true
+  delay_alert_seconds: 300
+  min_change_pp: null
+  cooldown_seconds: 0
+  comparison_window_seconds: 86400
+  max_observation_age_seconds: 7200
+  max_spread_pp: null
+  min_liquidity_usd: null
+- id: bea-results
+  enabled: true
+  provider_ids: [bea, xoomar, mql5_web]
+  event_types: *id010
+  series_ids: [US.GDP.QOQ.ANNUALIZED, US.PCE.HEADLINE.MOM, US.PCE.HEADLINE.YOY, US.PCE.CORE.MOM, US.PCE.CORE.YOY]
+  contract_ids: *id009
+  deduplicate_releases: true
+  delay_alert_seconds: 300
+  min_change_pp: null
+  cooldown_seconds: 0
+  comparison_window_seconds: 86400
+  max_observation_age_seconds: 7200
+  max_spread_pp: null
+  min_liquidity_usd: null
+- id: fed-results
+  enabled: true
+  provider_ids: [fed, xoomar, mql5_web]
+  event_types: *id010
+  series_ids: [US.FED.TARGET.MIDPOINT, US.FED.TARGET.UPPER]
+  contract_ids: *id009
+  deduplicate_releases: true
+  delay_alert_seconds: 300
+  min_change_pp: null
+  cooldown_seconds: 0
+  comparison_window_seconds: 86400
+  max_observation_age_seconds: 7200
+  max_spread_pp: null
+  min_liquidity_usd: null
+- id: eurostat-results
+  enabled: true
+  provider_ids: [eurostat, mql5_web]
+  event_types: *id010
+  series_ids: [EA.HICP.HEADLINE.MOM, EA.HICP.HEADLINE.YOY, EA.HICP.CORE.MOM, EA.HICP.CORE.YOY, EA.GDP.QOQ, EA.GDP.YOY,
+    EA.UNEMPLOYMENT.RATE, EA.RETAIL.HEADLINE.MOM, EA.INDUSTRIAL.PRODUCTION.MOM]
+  contract_ids: *id009
+  deduplicate_releases: true
+  delay_alert_seconds: 300
+  min_change_pp: null
+  cooldown_seconds: 0
+  comparison_window_seconds: 86400
+  max_observation_age_seconds: 7200
+  max_spread_pp: null
+  min_liquidity_usd: null
+- id: macro-results-mql5
+  enabled: true
+  provider_ids: [mql5_web]
+  event_types: [macro.release, macro.revised, macro.delayed]
+  series_ids: [US.RETAIL.HEADLINE.MOM, US.RETAIL.EX_AUTOS.MOM, US.JOBLESS.INITIAL.CLAIMS, US.ISM.MANUFACTURING.PMI,
+    US.ISM.SERVICES.PMI]
+  contract_ids: []
+  min_change_pp: null
+  cooldown_seconds: 0
+  comparison_window_seconds: 86400
+  max_observation_age_seconds: 7200
+  max_spread_pp: null
+  min_liquidity_usd: null
+  deduplicate_releases: true
+  delay_alert_seconds: 300
+- id: forecast-changes-mql5
+  enabled: true
+  provider_ids: [mql5_web]
+  event_types: [macro.forecast_changed]
+  series_ids: [US.CPI.HEADLINE.MOM, US.CPI.HEADLINE.YOY, US.CPI.CORE.MOM, US.CPI.CORE.YOY, US.PCE.HEADLINE.MOM,
+    US.PCE.HEADLINE.YOY, US.PCE.CORE.MOM, US.PCE.CORE.YOY, US.NFP.CHANGE, US.UNEMPLOYMENT.RATE, US.GDP.QOQ.ANNUALIZED,
+    US.FED.TARGET.UPPER, US.ECI.QOQ, US.PPI.HEADLINE.MOM, US.PPI.HEADLINE.YOY, US.PPI.CORE.MOM, US.PPI.CORE.YOY,
+    US.RETAIL.HEADLINE.MOM, US.RETAIL.EX_AUTOS.MOM, US.JOBLESS.INITIAL.CLAIMS, US.ISM.MANUFACTURING.PMI, US.ISM.SERVICES.PMI]
+  contract_ids: []
+  min_change_pp: null
+  cooldown_seconds: 0
+  comparison_window_seconds: 86400
+  max_observation_age_seconds: 7200
+  max_spread_pp: null
+  min_liquidity_usd: null
+- id: fed-december-repricing
+  enabled: true
+  provider_ids: [polymarket]
+  event_types: [scenario.probability_changed]
+  series_ids: []
+  contract_ids: ['3215006']
+  min_change_pp: '5'
+  cooldown_seconds: 1800
+  comparison_window_seconds: 3600
+  max_observation_age_seconds: 300
+  max_spread_pp: '5'
+  min_liquidity_usd: '10000'
+- id: regional-results-mql5
+  enabled: true
+  provider_ids: [mql5_web]
+  event_types: [macro.release, macro.revised, macro.delayed]
+  series_ids: [CN.CPI.HEADLINE.MOM, CN.CPI.HEADLINE.YOY, CN.PPI.HEADLINE.YOY, CN.GDP.QOQ, CN.GDP.YOY, CN.NBS.MANUFACTURING.PMI,
+    CN.NBS.NON_MANUFACTURING.PMI, CN.INDUSTRIAL.PRODUCTION.YOY, CN.RETAIL.HEADLINE.YOY, CN.UNEMPLOYMENT.RATE, EA.ECB.DEPOSIT.RATE,
+    EA.ECB.MAIN_REFINANCING.RATE, EA.SP_GLOBAL.MANUFACTURING.PMI, EA.SP_GLOBAL.SERVICES.PMI, EA.SP_GLOBAL.COMPOSITE.PMI]
+  contract_ids: []
+  min_change_pp: null
+  cooldown_seconds: 0
+  comparison_window_seconds: 86400
+  max_observation_age_seconds: 7200
+  max_spread_pp: null
+  min_liquidity_usd: null
+  deduplicate_releases: true
+  delay_alert_seconds: 300
+- id: regional-forecasts-mql5
+  enabled: true
+  provider_ids: [mql5_web]
+  event_types: [macro.forecast_changed]
+  series_ids: [CN.CPI.HEADLINE.MOM, CN.CPI.HEADLINE.YOY, CN.PPI.HEADLINE.YOY, CN.GDP.QOQ, CN.GDP.YOY, CN.NBS.MANUFACTURING.PMI,
+    CN.NBS.NON_MANUFACTURING.PMI, CN.INDUSTRIAL.PRODUCTION.YOY, CN.RETAIL.HEADLINE.YOY, CN.UNEMPLOYMENT.RATE, EA.HICP.HEADLINE.MOM,
+    EA.HICP.HEADLINE.YOY, EA.HICP.CORE.MOM, EA.HICP.CORE.YOY, EA.GDP.QOQ, EA.GDP.YOY, EA.UNEMPLOYMENT.RATE, EA.RETAIL.HEADLINE.MOM,
+    EA.INDUSTRIAL.PRODUCTION.MOM, EA.ECB.DEPOSIT.RATE, EA.ECB.MAIN_REFINANCING.RATE, EA.SP_GLOBAL.MANUFACTURING.PMI,
+    EA.SP_GLOBAL.SERVICES.PMI, EA.SP_GLOBAL.COMPOSITE.PMI]
+  contract_ids: []
+  min_change_pp: null
+  cooldown_seconds: 0
+  comparison_window_seconds: 86400
+  max_observation_age_seconds: 7200
+  max_spread_pp: null
+  min_liquidity_usd: null
+- id: russia-results-cbr
+  enabled: true
+  provider_ids: [cbr]
+  event_types: [macro.release, macro.revised, macro.delayed]
+  series_ids: [RU.CBR.KEY_RATE, RU.CPI.HEADLINE.YOY]
+  contract_ids: []
+  min_change_pp: null
+  cooldown_seconds: 0
+  comparison_window_seconds: 86400
+  max_observation_age_seconds: 7200
+  max_spread_pp: null
+  min_liquidity_usd: null
+  deduplicate_releases: true
+  delay_alert_seconds: 300
