@@ -20,6 +20,10 @@ def equivalent_transformation(a: dict, b: dict) -> bool:
     if series in {f"US.{family}.{kind}.{change}" for family in ("CPI", "PPI")
                   for kind in ("HEADLINE", "CORE") for change in ("MOM", "YOY")}:
         derived = {"MOM": "index_to_mom", "YOY": "index_to_yoy"}.get(series.rsplit(".", 1)[-1])
+    elif series == "US.AHE.MOM":
+        derived = "index_to_mom"
+    elif series == "US.AHE.YOY":
+        derived = "index_to_yoy"
     elif series == "US.NFP.CHANGE":
         derived = "level_to_change"
     elif series == "US.FED.TARGET.MIDPOINT":

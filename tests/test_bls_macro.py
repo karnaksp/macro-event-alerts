@@ -12,7 +12,11 @@ from macro_event_alerts.validation import get_contracts
 
 NOW = datetime(2026, 10, 30, 13, tzinfo=timezone.utc)
 SETTINGS = {"adapter": "bls_macro", "options": {
-    "series": list(adapter.MACRO_SERIES),
+    "series": [
+        "US.ECI.QOQ", "US.CPI.HEADLINE.MOM", "US.CPI.HEADLINE.YOY", "US.CPI.CORE.MOM", "US.CPI.CORE.YOY",
+        "US.PPI.HEADLINE.MOM", "US.PPI.HEADLINE.YOY", "US.PPI.CORE.MOM", "US.PPI.CORE.YOY",
+        "US.NFP.CHANGE", "US.UNEMPLOYMENT.RATE",
+    ],
     "schedule": [
         {"reference_period": "2026-Q3", "scheduled_at": "2026-10-30T12:30:00Z"},
         {"reference_period": "2026-Q4", "scheduled_at": "2027-01-29T13:30:00Z"},

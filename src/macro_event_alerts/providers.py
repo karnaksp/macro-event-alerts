@@ -36,7 +36,7 @@ def capabilities(adapter: str) -> set[str]:
         return {"macro.release", "macro.forecast_changed", "macro.revised"} | (
             {"scenario.probability_changed"} if adapter == "fixture" else set()
         )
-    if adapter in {"xoomar", "cbr_web", "bls_eci", "bls_macro", "eurostat", "bea", "fed", "dol_claims"}:
+    if adapter in {"xoomar", "cbr_web", "bls_eci", "bls_macro", "eurostat", "bea", "fed", "dol_claims", "ecb", "boe"}:
         return {"macro.release", "macro.revised"}
     return set()
 
@@ -49,6 +49,12 @@ def request_count(settings: dict) -> int:
         return count(settings)
     if adapter in {"bea", "fed", "dol_claims"}:
         from .official_us import request_count as count
+        return count(settings)
+    if adapter == "ecb":
+        from .ecb import request_count as count
+        return count(settings)
+    if adapter == "boe":
+        from .boe import request_count as count
         return count(settings)
     return 2 if adapter in {"polymarket", "cbr_web"} else 1
 
@@ -82,7 +88,7 @@ def _window(options: dict, now: datetime) -> tuple[datetime, datetime]:
     return today - timedelta(days=before), today + timedelta(days=after + 1)
 
 
-def _number(value, unit: str, *, suffixed: bool = False) -> str | None:
+def _number(value, unit: str, *, suffixed: bool = False, scale: str = "units") -> str | None:
     if value is None or value == "":
         return None
     if not isinstance(value, str):
@@ -95,9 +101,13 @@ def _number(value, unit: str, *, suffixed: bool = False) -> str | None:
             raise ValueError("percent suffix missing")
         value = value.removesuffix("%")
     factor = Decimal(1)
-    if unit == "persons" and suffixed and value[-1:] in {"K", "M", "B"}:
-        factor = {"K": Decimal(1000), "M": Decimal(1000000), "B": Decimal(1000000000)}[value[-1]]
-        value = value[:-1]
+    if suffixed and value[-1:] in {"K", "M", "B"}:
+        if unit == "persons":
+            factor = {"K": Decimal(1000), "M": Decimal(1000000), "B": Decimal(1000000000)}[value[-1]]
+            value = value[:-1]
+        elif unit == "other" and scale == "millions":
+            factor = {"K": Decimal("0.001"), "M": Decimal(1), "B": Decimal(1000)}[value[-1]]
+            value = value[:-1]
     if not re.fullmatch(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?", value):
         raise ValueError("invalid numeric string")
     try:
@@ -173,10 +183,12 @@ def _mql5(provider_id: str, settings: dict, now: datetime) -> FetchBatch:
             epoch = datetime.fromtimestamp(row["ReleaseDate"] / 1000, timezone.utc)
             if abs((scheduled - epoch).total_seconds()) > 1 or not start <= scheduled < end:
                 continue
-            series = region["series"][slug]
-            actual = _number(row.get("ActualValue"), series[2], suffixed=True)
-            forecast = _number(row.get("ForecastValue"), series[2], suffixed=True)
-            previous = _number(row.get("PreviousValue"), series[2], suffixed=True)
+            series_def = region["series"][slug]
+            series = series_def[:3]
+            scale = series_def[3] if len(series_def) > 3 else "units"
+            actual = _number(row.get("ActualValue"), series[2], suffixed=True, scale=scale)
+            forecast = _number(row.get("ForecastValue"), series[2], suffixed=True, scale=scale)
+            previous = _number(row.get("PreviousValue"), series[2], suffixed=True, scale=scale)
             if actual is not None and (row.get("Processed") != 1 or scheduled > now):
                 continue
             if row.get("Processed") == 1 and actual is None:
@@ -184,7 +196,7 @@ def _mql5(provider_id: str, settings: dict, now: datetime) -> FetchBatch:
             result.append(_envelope(provider_id, row, now=now, record_id=f"mql5:{row['Id']}",
                 source_url="https://www.mql5.com" + path, series=series, reference_period="unknown",
                 scheduled_at=scheduled, actual=actual, forecast=forecast, previous=previous,
-                country=country, currency=region["currency"]))
+                scale=scale, country=country, currency=region["currency"]))
         except (KeyError, TypeError, ValueError, OverflowError):
             continue
     return FetchBatch(result)
@@ -305,4 +317,10 @@ def fetch(provider_id: str, settings: dict, *, now: datetime, checkpoint: dict |
     if adapter in {"bea", "fed", "dol_claims"}:
         from .official_us import fetch as fetch_official
         return fetch_official(provider_id, settings, now=now, checkpoint=checkpoint)
+    if adapter == "ecb":
+        from .ecb import fetch as fetch_ecb
+        return fetch_ecb(provider_id, settings, now=now, checkpoint=checkpoint)
+    if adapter == "boe":
+        from .boe import fetch as fetch_boe
+        return fetch_boe(provider_id, settings, now=now, checkpoint=checkpoint)
     raise ValueError("unsupported live macro adapter")

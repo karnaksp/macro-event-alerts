@@ -13,7 +13,17 @@
 | BLS | NFP `CES0000000001`: разность соседних уровней ×1000 людей; unemployment `LNS14000000`: опубликованный SA процент | В том же batch |
 | BEA | Headline/core PCE MoM/YoY и real GDP QoQ SAAR из актуальных [публикаций](https://www.bea.gov/news/current-releases) | 3: index, PCE, GDP |
 | Fed | [FOMC statement](https://www.federalreserve.gov/feeds/press_monetary.xml): upper bound и `(lower+upper)/2`, transformation=`range_to_midpoint` | 2: RSS, statement |
+| [ECB](https://www.ecb.europa.eu/rss/press.html) | Решения ЕЦБ по депозитной и основной ставке (MRO), проверка порядка `deposit <= MRO <= MLF` | 2: RSS, press release |
+| [Bank of England](https://www.bankofengland.co.uk/rss/news) | Решения BoE по Bank Rate с перекрёстной проверкой заголовка RSS и HTML | 2: RSS, summary |
 | Eurostat | EA21: HICP `prc_hicp_minr`, GDP `namq_10_gdp`, unemployment `une_rt_m`, retail `sts_trtu_m`, industrial production `sts_inpr_m` | 5, по одному на dataset |
+
+## Расширение покрытия для трейдинга (21 декабря 2026)
+
+- **BLS batch расширен с 11 до 15 рядов (14 уникальных series ID, по-прежнему 1 POST/fetch и общий лимит 24/сутки):** добавлены `US.AHE.MOM` / `US.AHE.YOY` (`CES0500000003`, `index_to_mom` / `index_to_yoy`), `US.LFPR.RATE` (`LNS11300000`, `reported`) и `US.JOLTS.JOB_OPENINGS` (`JTS000000000000000JOL`, тыс. вакансий × 1000 → `persons`/`units`).
+- **Официальные ЦБ:** добавлены адаптеры `ecb` ([RSS](https://www.ecb.europa.eu/rss/press.html)) и `boe` ([RSS](https://www.bankofengland.co.uk/rss/news)), оба резервируют 2 запроса и работают с `deduplicate_releases` + `delay_alert_seconds: 300` совместно с MQL5.
+- **MQL5 (тот же 1 запрос/fetch):** добавлены 16 высокозначимых рядов США (`AHE`, `JOLTS`, `ADP`, `Continuing Claims`, `Durable Goods` headline/core, `Industrial Production`, `CB Consumer Confidence`, `Michigan` sentiment + 1Y/5Y inflation, `Philly Fed`, `Empire State`, `Chicago PMI`, `EIA Crude Oil Stocks Change` в `millions` баррелей), 10 рядов Великобритании (`GB`: Bank Rate, CPI/Core CPI, GDP MoM, Retail Sales, S&P Global PMI) и 9 рядов Японии (`JP`: BoJ Policy Rate, National/Tokyo Core CPI, GDP QoQ/YoY, Retail Sales, Industrial Production, Tankan Manufacturing).
+- **Polymarket:** добавлен второй высоколиквидный контракт ФРС на январь 2027 — `3215012` («без изменений ставки», `polymarket_fed_hold`) в дополнение к `3215013` («повышение на 25 б.п.»).
+- **DOL Claims:** повторная проверка 21.12.2026 из Vultr показала HTTP 403 (`oui.doleta.gov`), поэтому адаптер остаётся opt-in и выключенным; еженедельные заявки продолжают приходить через MQL5.
 
 [BLS API FAQ](https://www.bls.gov/developers/api_faqs.htm) ограничивает anonymous API 25 запросами/сутки и 25 рядами на запрос. Budget общий, включая ошибки; опрос 5 минут ограничен 90 минутами после явно настроенного релиза, вне окна — 6 часов с пробуждением в назначенное время. Следующие три месячных цикла проверены по календарям [jobs](https://www.bls.gov/schedule/news_release/empsit.htm), [CPI](https://www.bls.gov/schedule/news_release/cpi.htm), [PPI](https://www.bls.gov/schedule/news_release/ppi.htm). Проверенный список дат нужно продлевать и сверять при переносах.
 

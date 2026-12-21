@@ -135,14 +135,24 @@ def config_semantics(config: dict) -> list[str]:
                 _schedule(provider)
             except (ValueError, TypeError, KeyError, AttributeError):
                 errors.append(f"invalid Eurostat series or release schedule: {provider_id}")
-        if provider["adapter"] in {"bea", "fed"}:
+        if provider["adapter"] in {"bea", "fed", "ecb", "boe"}:
             try:
-                from .official_us import _adapter, scheduled_envelopes
-                module = _adapter(provider)
+                from .official_us import scheduled_envelopes
+                if provider["adapter"] == "ecb":
+                    from . import ecb as module
+                    country, currency = "EA", "EUR"
+                elif provider["adapter"] == "boe":
+                    from . import boe as module
+                    country, currency = "GB", "GBP"
+                else:
+                    from .official_us import _adapter
+                    module = _adapter(provider)
+                    country, currency = "US", "USD"
                 scheduled_envelopes(provider_id, provider, now=datetime(1970, 1, 1, tzinfo=timezone.utc),
-                                    definitions=module.DEFINITIONS, source_url=module.SCHEDULE_URL, existing=[])
+                                    definitions=module.DEFINITIONS, source_url=module.SCHEDULE_URL,
+                                    existing=[], country=country, currency=currency)
             except (ValueError, TypeError, KeyError, AttributeError):
-                errors.append(f"invalid official US release schedule: {provider_id}")
+                errors.append(f"invalid official release schedule: {provider_id}")
     if sum(p["daily_request_budget"] for p in config["providers"].values()
            if p["enabled"] and p["adapter"] in {"bls_eci", "bls_macro"}) > 25:
         errors.append("combined unregistered BLS daily request budget must not exceed 25")

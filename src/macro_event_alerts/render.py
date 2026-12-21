@@ -34,11 +34,28 @@ SERIES_LABELS = {
     "US.JOBLESS.INITIAL.CLAIMS": "Первичные заявки на пособие в США",
     "US.ISM.MANUFACTURING.PMI": "ISM США · промышленность",
     "US.ISM.SERVICES.PMI": "ISM США · услуги",
+    "US.AHE.MOM": "Средняя почасовая зарплата в США (AHE) · месяц к месяцу",
+    "US.AHE.YOY": "Средняя почасовая зарплата в США (AHE) · год к году",
+    "US.LFPR.RATE": "Доля участия в рабочей силе США",
+    "US.JOLTS.JOB_OPENINGS": "Открытые вакансии в США (JOLTS)",
+    "US.ADP.NFP.CHANGE": "Занятость ADP в США · изменение",
+    "US.JOBLESS.CONTINUING.CLAIMS": "Повторные заявки на пособие в США",
+    "US.DURABLE_GOODS.HEADLINE.MOM": "Заказы на товары длит. пользования США · м/м",
+    "US.DURABLE_GOODS.CORE.MOM": "Заказы на товары длит. пользования (без транспорта) · м/м",
+    "US.INDUSTRIAL.PRODUCTION.MOM": "Промпроизводство США · месяц к месяцу",
+    "US.CB.CONSUMER_CONFIDENCE": "Потребительское доверие CB США",
+    "US.MICHIGAN.CONSUMER_SENTIMENT": "Индекс настроений Мичиганского университета",
+    "US.MICHIGAN.INFLATION_1Y": "Инфляционные ожидания Мичиган (1 год)",
+    "US.MICHIGAN.INFLATION_5Y": "Инфляционные ожидания Мичиган (5 лет)",
+    "US.PHILLY_FED.MANUFACTURING": "Индекс ФРБ Филадельфии · промышленность",
+    "US.EMPIRE_STATE.MANUFACTURING": "Индекс Empire State ФРБ Нью-Йорка",
+    "US.CHICAGO.PMI": "Чикагский индекс деловой активности (PMI)",
+    "US.EIA.CRUDE_OIL.STOCKS_CHANGE": "Запасы нефти в США (EIA) · изменение",
     "RU.CBR.KEY_RATE": "Ключевая ставка Банка России",
     "RU.CPI.HEADLINE.YOY": "Инфляция CPI России · год к году",
     **REGIONAL_LABELS,
 }
-COUNTRY_LABELS = {"US": "США", "CN": "Китай", "RU": "Россия", "EA": "Еврозона"}
+COUNTRY_LABELS = {"US": "США", "CN": "Китай", "RU": "Россия", "EA": "Еврозона", "GB": "Великобритания", "JP": "Япония"}
 MONTHS = ("январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь")
 FORECAST_LABELS = {"consensus": "Консенсус", "model": "Модельный прогноз", "official_projection": "Официальный прогноз", "unknown": "Прогноз источника"}
 
@@ -56,9 +73,11 @@ def value_text(value, subject: dict, *, difference=False) -> str:
     if value is None:
         return "нет данных"
     unit = subject["unit"]
-    suffix = "п.п." if difference and unit == "percent" else {
-        "percent": "%", "persons": "чел.", "usd": "$", "index": "пунктов", "other": "ед.",
-    }[unit]
+    suffix = "п.п." if difference and unit == "percent" else (
+        "барр." if subject.get("series_id") == "US.EIA.CRUDE_OIL.STOCKS_CHANGE" else {
+            "percent": "%", "persons": "чел.", "usd": "$", "index": "пунктов", "other": "ед.",
+        }[unit]
+    )
     scale = {"units": "", "thousands": "тыс. ", "millions": "млн ", "billions": "млрд "}[subject["scale"]]
     separator = "" if suffix == "%" and not scale else " "
     return number(value) + separator + scale + suffix
@@ -81,8 +100,12 @@ def date_text(value: str | datetime) -> str:
 
 def source_link(source: dict) -> str:
     url = source["source_url"]
+    pid = source["provider_id"]
     label = {"mql5_web": "MQL5", "xoomar": "XOOMAR", "polymarket": "Polymarket", "bls": "BLS",
-             "eurostat": "Eurostat", "bea": "BEA", "fed": "Federal Reserve", "cbr": "Банк России"}.get(source["provider_id"])
+             "eurostat": "Eurostat", "bea": "BEA", "fed": "Federal Reserve", "cbr": "Банк России",
+             "ecb": "ECB", "boe": "Bank of England"}.get(pid)
+    if label is None and pid.startswith("polymarket"):
+        label = "Polymarket"
     label = label or urlsplit(url).hostname or "Источник"
     return f'<a href="{escape(url, quote=True)}">{text(label, 60)}</a>'
 
@@ -160,15 +183,20 @@ def render(event: dict, context: dict, *, dry_run: bool = True) -> str:
 
 def _snapshot_group(subject: dict) -> str:
     series = subject["series_id"].partition(".")[2]
-    if series.startswith(("CPI.", "HICP.", "PCE.", "PPI.")):
+    if series.startswith(("CPI.", "HICP.", "PCE.", "PPI.", "TOKYO.CPI.", "MICHIGAN.INFLATION_")):
         return "Инфляция"
-    if series in {"NFP.CHANGE", "UNEMPLOYMENT.RATE", "ECI.QOQ", "JOBLESS.INITIAL.CLAIMS"}:
+    if series in {"NFP.CHANGE", "UNEMPLOYMENT.RATE", "ECI.QOQ", "JOBLESS.INITIAL.CLAIMS",
+                  "AHE.MOM", "AHE.YOY", "LFPR.RATE", "JOLTS.JOB_OPENINGS", "ADP.NFP.CHANGE",
+                  "JOBLESS.CONTINUING.CLAIMS"}:
         return "Рынок труда"
-    if series.startswith(("GDP.", "RETAIL.", "ISM.", "INDUSTRIAL.", "PMI.", "NBS.", "CAIXIN.", "SP_GLOBAL.")):
+    if series.startswith(("GDP.", "RETAIL.", "ISM.", "INDUSTRIAL.", "PMI.", "NBS.", "CAIXIN.",
+                          "SP_GLOBAL.", "DURABLE_GOODS.", "CB.CONSUMER_CONFIDENCE",
+                          "MICHIGAN.CONSUMER_SENTIMENT", "PHILLY_FED.", "EMPIRE_STATE.",
+                          "CHICAGO.PMI", "TANKAN.")):
         return "Экономический рост"
     if series.startswith("FED."):
         return "Ставка ФРС"
-    if series.startswith(("ECB.", "CBR.", "PBOC.")):
+    if series.startswith(("ECB.", "CBR.", "PBOC.", "BOE.", "BOJ.")):
         return "Ставки центробанков"
     return "Другие показатели"
 

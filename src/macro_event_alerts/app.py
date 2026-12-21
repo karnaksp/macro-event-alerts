@@ -67,7 +67,7 @@ def _new_official_period(store: Store, observation: dict, provider: dict) -> boo
     subject = observation["subject"]
     adapter = provider["adapter"]
     if (subject["kind"] != "macro" or observation["values"]["actual"] is None
-            or adapter not in {"cbr_web", "bls_macro", "eurostat", "bea", "fed"}):
+            or adapter not in {"cbr_web", "bls_macro", "eurostat", "bea", "fed", "ecb", "boe"}):
         return False
     if adapter == "cbr_web" and subject["series_id"] != "RU.CPI.HEADLINE.YOY":
         return False

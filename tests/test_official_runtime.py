@@ -224,7 +224,7 @@ def result_rules():
 def test_live_config_each_supported_macro_metric_has_one_result_rule():
     _, rules = result_rules()
     expected = {definition[0] for region in MQL5_REGIONS.values() for definition in region["series"].values()}
-    expected |= {"US.FED.TARGET.MIDPOINT", "RU.CBR.KEY_RATE", "RU.CPI.HEADLINE.YOY"}
+    expected |= {"US.FED.TARGET.MIDPOINT", "US.LFPR.RATE", "RU.CBR.KEY_RATE", "RU.CPI.HEADLINE.YOY"}
     occurrences = [series for rule in rules for series in rule["series_ids"]]
     assert set(occurrences) == expected
     assert all(occurrences.count(series) == 1 for series in expected)

@@ -33,6 +33,10 @@ MACRO_SERIES = {
     "US.PPI.CORE.YOY": ("WPUFD49104", "PPI final demand less foods and energy y/y", "not_adjusted", "index_to_yoy", "ppi"),
     "US.NFP.CHANGE": ("CES0000000001", "Total nonfarm payroll employment monthly change", "seasonally_adjusted", "level_to_change", "empsit"),
     "US.UNEMPLOYMENT.RATE": ("LNS14000000", "Unemployment rate, age 16 and over", "seasonally_adjusted", "reported", "empsit"),
+    "US.AHE.MOM": ("CES0500000003", "Average hourly earnings, total private m/m", "seasonally_adjusted", "index_to_mom", "empsit"),
+    "US.AHE.YOY": ("CES0500000003", "Average hourly earnings, total private y/y", "seasonally_adjusted", "index_to_yoy", "empsit"),
+    "US.LFPR.RATE": ("LNS11300000", "Labor force participation rate", "seasonally_adjusted", "reported", "empsit"),
+    "US.JOLTS.JOB_OPENINGS": ("JTS000000000000000JOL", "JOLTS job openings, total nonfarm", "seasonally_adjusted", "reported", "jolts"),
 }
 
 
@@ -284,6 +288,9 @@ def _metric_value(metric: str, rows: dict, period: str) -> tuple[str | None, lis
         return None, inputs
     current = Decimal(row["value"])
     if transform == "reported":
+        if metric == "US.JOLTS.JOB_OPENINGS":
+            # JTS000000000000000JOL is reported in thousands of job openings.
+            return decimal_text(current * 1000), inputs
         return decimal_text(current), inputs
     base_period = _month_before(period, 12 if transform == "index_to_yoy" else 1)
     base = rows.get(base_period)
@@ -313,7 +320,7 @@ def _macro_envelope(provider_id: str, metric: str, raw: dict, *, now: datetime,
     observation["source"]["source_record_id"] = release_key
     observation["subject"].update(series_id=metric, label=label, release_key=release_key,
         frequency="quarterly" if source_id == SERIES_ID else "monthly", adjustment=adjustment,
-        transformation=transformation, unit="persons" if metric == "US.NFP.CHANGE" else "percent")
+        transformation=transformation, unit="persons" if metric in {"US.NFP.CHANGE", "US.JOLTS.JOB_OPENINGS"} else "percent")
     return envelope
 
 
@@ -363,6 +370,9 @@ def _fetch_macro(provider_id: str, settings: dict, *, now: datetime) -> FetchBat
             elif transformation == "level_to_change":
                 raw["calculation"] = {"formula": "(current-base)*1000", "source_unit": "thousands of employees",
                                       "result_unit": "persons", "base_months": 1}
+            elif metric == "US.JOLTS.JOB_OPENINGS":
+                raw["calculation"] = {"formula": "current*1000", "source_unit": "thousands of job openings",
+                                      "result_unit": "persons"}
             envelopes.append(_macro_envelope(provider_id, metric, raw, now=now, period=latest,
                 scheduled=at, actual=value if at is None or now >= at else None,
                 previous=previous, previous_period=prior_period if previous is not None else None))

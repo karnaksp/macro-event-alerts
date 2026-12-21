@@ -127,7 +127,7 @@ def envelope(provider_id: str, raw: dict, *, now: datetime, series_id: str, labe
              period: str, frequency: str, actual: str | None, previous: str | None = None,
              previous_period: str | None = None, scheduled: datetime | None = None,
              adjustment: str = "seasonally_adjusted", unit: str = "percent",
-             transformation: str = "reported") -> dict:
+             transformation: str = "reported", country: str = "US", currency: str = "USD") -> dict:
     key = series_id + ":" + period
     observation = {
         "schema_version": "1.0", "observation_id": str(uuid4()), "observed_at": utc(now),
@@ -135,7 +135,7 @@ def envelope(provider_id: str, raw: dict, *, now: datetime, series_id: str, labe
                    "source_url": raw["source_url"], "source_updated_at": None,
                    "declared_delay_seconds": None},
         "raw_sha256": sha256(raw), "is_backfill": False,
-        "subject": {"kind": "macro", "country": "US", "currency": "USD", "series_id": series_id,
+        "subject": {"kind": "macro", "country": country, "currency": currency, "series_id": series_id,
                     "label": label, "release_key": key, "reference_period": period,
                     "frequency": frequency, "adjustment": adjustment, "unit": unit,
                     "scale": "units", "transformation": transformation},
@@ -148,7 +148,8 @@ def envelope(provider_id: str, raw: dict, *, now: datetime, series_id: str, labe
 
 
 def scheduled_envelopes(provider_id: str, settings: dict, *, now: datetime,
-                        definitions: dict, source_url: str, existing: list[dict]) -> list[dict]:
+                        definitions: dict, source_url: str, existing: list[dict],
+                        country: str = "US", currency: str = "USD") -> list[dict]:
     """Explicitly verified operator calendar; never extrapolate future dates.
 
     Published reference periods stay published even when a later estimate of
@@ -196,7 +197,8 @@ def scheduled_envelopes(provider_id: str, settings: dict, *, now: datetime,
             result.append(envelope(provider_id, {"source_url": source_url, "calendar_entry": row,
                 "calendar_origin": "verified_configuration"}, now=now, series_id=series_id, label=label,
                 period=period, frequency=frequency, actual=None, scheduled=at,
-                adjustment=adjustment, unit=unit, transformation=transformation))
+                adjustment=adjustment, unit=unit, transformation=transformation,
+                country=country, currency=currency))
     return result
 
 

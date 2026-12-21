@@ -61,7 +61,7 @@ def retire_legacy_xoomar_state(store: Store, config: dict):
 
 def next_provider_poll(store: Store, provider_id: str, settings: dict, now: datetime) -> datetime:
     seconds = settings["poll_interval_seconds"]
-    if settings["adapter"] not in {"bls_eci", "bls_macro", "eurostat", "bea", "fed"}:
+    if settings["adapter"] not in {"bls_eci", "bls_macro", "eurostat", "bea", "fed", "ecb", "boe"}:
         return now + timedelta(seconds=seconds)
     # Frequent checks are bounded to known release windows. In particular,
     # the unregistered BLS API permits only 25 queries/day across all series.

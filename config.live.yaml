@@ -30,7 +30,7 @@ providers:
         scheduled_at: '2027-07-30T12:30:00Z'
       - reference_period: 2027-Q3
         scheduled_at: '2027-10-29T12:30:00Z'
-      - series_ids: &id001 [US.NFP.CHANGE, US.UNEMPLOYMENT.RATE]
+      - series_ids: &id001 [US.NFP.CHANGE, US.UNEMPLOYMENT.RATE, US.AHE.MOM, US.AHE.YOY, US.LFPR.RATE]
         reference_period: 2026-10
         scheduled_at: '2026-11-06T13:30:00Z'
       - series_ids: *id001
@@ -58,7 +58,8 @@ providers:
         reference_period: 2026-12
         scheduled_at: '2027-01-14T13:30:00Z'
       series: [US.ECI.QOQ, US.CPI.HEADLINE.MOM, US.CPI.HEADLINE.YOY, US.CPI.CORE.MOM, US.CPI.CORE.YOY, US.PPI.HEADLINE.MOM,
-        US.PPI.HEADLINE.YOY, US.PPI.CORE.MOM, US.PPI.CORE.YOY, US.NFP.CHANGE, US.UNEMPLOYMENT.RATE]
+        US.PPI.HEADLINE.YOY, US.PPI.CORE.MOM, US.PPI.CORE.YOY, US.NFP.CHANGE, US.UNEMPLOYMENT.RATE,
+        US.AHE.MOM, US.AHE.YOY, US.LFPR.RATE, US.JOLTS.JOB_OPENINGS]
   eurostat:
     adapter: eurostat
     enabled: true
@@ -128,6 +129,20 @@ providers:
     poll_interval_seconds: 300
     daily_request_budget: 600
     options: {}
+  ecb:
+    adapter: ecb
+    enabled: true
+    experimental: false
+    poll_interval_seconds: 300
+    daily_request_budget: 600
+    options: {}
+  boe:
+    adapter: boe
+    enabled: true
+    experimental: false
+    poll_interval_seconds: 300
+    daily_request_budget: 600
+    options: {}
   xoomar:
     adapter: xoomar
     enabled: true
@@ -146,7 +161,7 @@ providers:
     options:
       look_back_days: 2
       look_ahead_days: 14
-      countries: [US, CN, EA]
+      countries: [US, CN, EA, GB, JP]
   cbr:
     adapter: cbr_web
     enabled: true
@@ -162,6 +177,15 @@ providers:
     daily_request_budget: 3000
     options:
       market_id: '3215013'
+      outcome: 'Yes'
+  polymarket_fed_hold:
+    adapter: polymarket
+    enabled: true
+    experimental: false
+    poll_interval_seconds: 60
+    daily_request_budget: 3000
+    options:
+      market_id: '3215012'
       outcome: 'Yes'
 rules:
 - id: eci-results
@@ -183,7 +207,8 @@ rules:
   provider_ids: [bls, xoomar, mql5_web]
   event_types: &id010 [macro.release, macro.revised, macro.delayed]
   series_ids: [US.CPI.HEADLINE.MOM, US.CPI.HEADLINE.YOY, US.CPI.CORE.MOM, US.CPI.CORE.YOY, US.PPI.HEADLINE.MOM,
-    US.PPI.HEADLINE.YOY, US.PPI.CORE.MOM, US.PPI.CORE.YOY, US.NFP.CHANGE, US.UNEMPLOYMENT.RATE]
+    US.PPI.HEADLINE.YOY, US.PPI.CORE.MOM, US.PPI.CORE.YOY, US.NFP.CHANGE, US.UNEMPLOYMENT.RATE,
+    US.AHE.MOM, US.AHE.YOY, US.LFPR.RATE, US.JOLTS.JOB_OPENINGS]
   contract_ids: *id009
   deduplicate_releases: true
   delay_alert_seconds: 300
@@ -236,12 +261,44 @@ rules:
   max_observation_age_seconds: 7200
   max_spread_pp: null
   min_liquidity_usd: null
+- id: ecb-results
+  enabled: true
+  provider_ids: [ecb, mql5_web]
+  event_types: *id010
+  series_ids: [EA.ECB.DEPOSIT.RATE, EA.ECB.MAIN_REFINANCING.RATE]
+  contract_ids: *id009
+  deduplicate_releases: true
+  delay_alert_seconds: 300
+  min_change_pp: null
+  cooldown_seconds: 0
+  comparison_window_seconds: 86400
+  max_observation_age_seconds: 7200
+  max_spread_pp: null
+  min_liquidity_usd: null
+- id: boe-results
+  enabled: true
+  provider_ids: [boe, mql5_web]
+  event_types: *id010
+  series_ids: [GB.BOE.BANK_RATE]
+  contract_ids: *id009
+  deduplicate_releases: true
+  delay_alert_seconds: 300
+  min_change_pp: null
+  cooldown_seconds: 0
+  comparison_window_seconds: 86400
+  max_observation_age_seconds: 7200
+  max_spread_pp: null
+  min_liquidity_usd: null
 - id: macro-results-mql5
   enabled: true
   provider_ids: [mql5_web]
   event_types: [macro.release, macro.revised, macro.delayed]
   series_ids: [US.RETAIL.HEADLINE.MOM, US.RETAIL.EX_AUTOS.MOM, US.JOBLESS.INITIAL.CLAIMS, US.ISM.MANUFACTURING.PMI,
-    US.ISM.SERVICES.PMI]
+    US.ISM.SERVICES.PMI, US.ADP.NFP.CHANGE, US.JOBLESS.CONTINUING.CLAIMS, US.DURABLE_GOODS.HEADLINE.MOM,
+    US.DURABLE_GOODS.CORE.MOM, US.INDUSTRIAL.PRODUCTION.MOM, US.CB.CONSUMER_CONFIDENCE,
+    US.MICHIGAN.CONSUMER_SENTIMENT, US.MICHIGAN.INFLATION_1Y, US.MICHIGAN.INFLATION_5Y,
+    US.PHILLY_FED.MANUFACTURING, US.EMPIRE_STATE.MANUFACTURING, US.CHICAGO.PMI,
+    US.EIA.CRUDE_OIL.STOCKS_CHANGE]
   contract_ids: []
   min_change_pp: null
   cooldown_seconds: 0
@@ -258,7 +315,12 @@ rules:
   series_ids: [US.CPI.HEADLINE.MOM, US.CPI.HEADLINE.YOY, US.CPI.CORE.MOM, US.CPI.CORE.YOY, US.PCE.HEADLINE.MOM,
     US.PCE.HEADLINE.YOY, US.PCE.CORE.MOM, US.PCE.CORE.YOY, US.NFP.CHANGE, US.UNEMPLOYMENT.RATE, US.GDP.QOQ.ANNUALIZED,
     US.FED.TARGET.UPPER, US.ECI.QOQ, US.PPI.HEADLINE.MOM, US.PPI.HEADLINE.YOY, US.PPI.CORE.MOM, US.PPI.CORE.YOY,
-    US.RETAIL.HEADLINE.MOM, US.RETAIL.EX_AUTOS.MOM, US.JOBLESS.INITIAL.CLAIMS, US.ISM.MANUFACTURING.PMI, US.ISM.SERVICES.PMI]
+    US.RETAIL.HEADLINE.MOM, US.RETAIL.EX_AUTOS.MOM, US.JOBLESS.INITIAL.CLAIMS, US.ISM.MANUFACTURING.PMI, US.ISM.SERVICES.PMI,
+    US.AHE.MOM, US.AHE.YOY, US.JOLTS.JOB_OPENINGS, US.ADP.NFP.CHANGE, US.JOBLESS.CONTINUING.CLAIMS,
+    US.DURABLE_GOODS.HEADLINE.MOM, US.DURABLE_GOODS.CORE.MOM, US.INDUSTRIAL.PRODUCTION.MOM,
+    US.CB.CONSUMER_CONFIDENCE, US.MICHIGAN.CONSUMER_SENTIMENT, US.MICHIGAN.INFLATION_1Y,
+    US.MICHIGAN.INFLATION_5Y, US.PHILLY_FED.MANUFACTURING, US.EMPIRE_STATE.MANUFACTURING,
+    US.CHICAGO.PMI, US.EIA.CRUDE_OIL.STOCKS_CHANGE]
   contract_ids: []
   min_change_pp: null
   cooldown_seconds: 0
@@ -278,13 +340,29 @@ rules:
   max_observation_age_seconds: 300
   max_spread_pp: '5'
   min_liquidity_usd: '10000'
+- id: fed-january-hold-repricing
+  enabled: true
+  provider_ids: [polymarket_fed_hold]
+  event_types: [scenario.probability_changed]
+  series_ids: []
+  contract_ids: ['3215012']
+  min_change_pp: '5'
+  cooldown_seconds: 1800
+  comparison_window_seconds: 3600
+  max_observation_age_seconds: 300
+  max_spread_pp: '5'
+  min_liquidity_usd: '10000'
 - id: regional-results-mql5
   enabled: true
   provider_ids: [mql5_web]
   event_types: [macro.release, macro.revised, macro.delayed]
   series_ids: [CN.CPI.HEADLINE.MOM, CN.CPI.HEADLINE.YOY, CN.PPI.HEADLINE.YOY, CN.GDP.QOQ, CN.GDP.YOY, CN.NBS.MANUFACTURING.PMI,
-    CN.NBS.NON_MANUFACTURING.PMI, CN.INDUSTRIAL.PRODUCTION.YOY, CN.RETAIL.HEADLINE.YOY, CN.UNEMPLOYMENT.RATE, EA.ECB.DEPOSIT.RATE,
-    EA.ECB.MAIN_REFINANCING.RATE, EA.SP_GLOBAL.MANUFACTURING.PMI, EA.SP_GLOBAL.SERVICES.PMI, EA.SP_GLOBAL.COMPOSITE.PMI]
+    CN.NBS.NON_MANUFACTURING.PMI, CN.INDUSTRIAL.PRODUCTION.YOY, CN.RETAIL.HEADLINE.YOY, CN.UNEMPLOYMENT.RATE,
+    EA.SP_GLOBAL.MANUFACTURING.PMI, EA.SP_GLOBAL.SERVICES.PMI, EA.SP_GLOBAL.COMPOSITE.PMI,
+    GB.CPI.HEADLINE.MOM, GB.CPI.HEADLINE.YOY, GB.CPI.CORE.MOM, GB.CPI.CORE.YOY, GB.GDP.MOM,
+    GB.RETAIL.HEADLINE.MOM, GB.SP_GLOBAL.MANUFACTURING.PMI, GB.SP_GLOBAL.SERVICES.PMI, GB.SP_GLOBAL.COMPOSITE.PMI,
+    JP.BOJ.POLICY_RATE, JP.CPI.CORE.YOY, JP.CPI.CORE_CORE.YOY, JP.TOKYO.CPI.CORE.YOY, JP.GDP.QOQ, JP.GDP.YOY,
+    JP.RETAIL.HEADLINE.MOM, JP.INDUSTRIAL.PRODUCTION.MOM, JP.TANKAN.MANUFACTURING]
   contract_ids: []
   min_change_pp: null
   cooldown_seconds: 0
@@ -302,7 +380,11 @@ rules:
     CN.NBS.NON_MANUFACTURING.PMI, CN.INDUSTRIAL.PRODUCTION.YOY, CN.RETAIL.HEADLINE.YOY, CN.UNEMPLOYMENT.RATE, EA.HICP.HEADLINE.MOM,
     EA.HICP.HEADLINE.YOY, EA.HICP.CORE.MOM, EA.HICP.CORE.YOY, EA.GDP.QOQ, EA.GDP.YOY, EA.UNEMPLOYMENT.RATE, EA.RETAIL.HEADLINE.MOM,
     EA.INDUSTRIAL.PRODUCTION.MOM, EA.ECB.DEPOSIT.RATE, EA.ECB.MAIN_REFINANCING.RATE, EA.SP_GLOBAL.MANUFACTURING.PMI,
-    EA.SP_GLOBAL.SERVICES.PMI, EA.SP_GLOBAL.COMPOSITE.PMI]
+    EA.SP_GLOBAL.SERVICES.PMI, EA.SP_GLOBAL.COMPOSITE.PMI,
+    GB.BOE.BANK_RATE, GB.CPI.HEADLINE.MOM, GB.CPI.HEADLINE.YOY, GB.CPI.CORE.MOM, GB.CPI.CORE.YOY, GB.GDP.MOM,
+    GB.RETAIL.HEADLINE.MOM, GB.SP_GLOBAL.MANUFACTURING.PMI, GB.SP_GLOBAL.SERVICES.PMI, GB.SP_GLOBAL.COMPOSITE.PMI,
+    JP.BOJ.POLICY_RATE, JP.CPI.CORE.YOY, JP.CPI.CORE_CORE.YOY, JP.TOKYO.CPI.CORE.YOY, JP.GDP.QOQ, JP.GDP.YOY,
+    JP.RETAIL.HEADLINE.MOM, JP.INDUSTRIAL.PRODUCTION.MOM, JP.TANKAN.MANUFACTURING]
   contract_ids: []
   min_change_pp: null
   cooldown_seconds: 0
