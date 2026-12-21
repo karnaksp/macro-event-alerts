@@ -2,6 +2,15 @@
 
 Проверено 30 октября 2026 и повторно 21 декабря 2026 (миграция на Vultr). Реальные API и Telegram проверялись отдельно от offline tests; credentials и chat ID исключены из этого отчёта.
 
+## Расширение источников для трейдинга (21 декабря 2026)
+
+- Добавлены официальные адаптеры `ecb` (`EA.ECB.DEPOSIT.RATE=2.75%`, `EA.ECB.MAIN_REFINANCING.RATE=2.9%` на `2026-12-17`, 2 запроса) и `boe` (`GB.BOE.BANK_RATE=4%` на `2026-12-17`, 2 запроса) с `deduplicate_releases` и контролем задержки 300 с.
+- BLS batch расширен с 11 до 15 рядов (14 уникальных series ID, 1 POST/fetch, бюджет `3/24`): добавлены `US.AHE.MOM` (`2026-11`: `0.2%`), `US.AHE.YOY` (`2026-11`: `3%`), `US.LFPR.RATE` (`2026-11`: `61.8%`), `US.JOLTS.JOB_OPENINGS` (`2026-10`: `7739000` чел./вакансий).
+- MQL5 (`1` запрос/fetch) расширен до 5 регионов (`US`, `CN`, `EA`, `GB`, `JP`), включая 16 новых рядов США (ADP, Continuing Claims, Durable Goods, Industrial Production, CB Confidence, Michigan sentiment + 1Y/5Y inflation, Philly Fed, Empire State, Chicago PMI, EIA Crude Oil Stocks Change в `млн барр.`), 10 рядов Великобритании и 9 рядов Японии.
+- Добавлен второй контракт Polymarket: `polymarket_fed_hold` (`3215012`, «без изменений ставки ФРС в январе 2027»).
+- Локальные проверки: `uv run --locked pytest -q` — **399 passed**; `scripts/validate_contracts.py` — PASS (`4 schemas, 6 positive fixtures, 1 config, 23 negative cases`); `validate-config --config config.live.yaml` — `{"valid": true, "dry_run": false}`; `git diff --check` — чисто.
+- На Vultr (`047f0cc`): пересобран `amd64`-образ (`sha256:62f723a6…59cc`), offline `scripts/docker_smoke.py` — PASS (`7 events / 6 dry_run`). После перезапуска с backup БД: все **11 провайдеров** `initialized: 1`, `error: null`, `quarantine: 0` (`bls`: 32 obs, `ecb`: 2 obs, `boe`: 1 obs, `mql5_web`: 23 obs, `polymarket`: 1 obs, `polymarket_fed_hold`: 1 obs; `bea`, `fed`, `eurostat`, `cbr`, `xoomar` — без ошибок). `delivered_attempts=0`, `delivered=117` (тихий baseline без спама историей). Нагрузка: `1.33%` CPU, `24.65 MiB / 256 MiB` RAM, `incy-xray.service` — `active`. Временный backup удалён после проверки.
+
 ## Миграция на Vultr и исправление багов (21 декабря 2026)
 
 - Исправлены парсеры `bea.py` (многоколоночные таблицы `Advance`/`Second`/`Third Estimate` — реальный `GDP Second Estimate 2026-Q3 = 4.3%`) и `fed.py` (фраза `by <step> percentage point(s) to <lower> to <upper> percent` — `2026-12-09`, upper `4.25%`, midpoint `4.125%`).
