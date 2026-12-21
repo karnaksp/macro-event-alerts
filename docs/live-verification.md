@@ -1,6 +1,18 @@
 # Live-стек и оптимизация
 
-Проверено 30 октября 2026. Реальные API и Telegram проверялись отдельно от offline tests; credentials и chat ID исключены из этого отчёта.
+Проверено 30 октября 2026 и повторно 21 декабря 2026 (миграция на Vultr). Реальные API и Telegram проверялись отдельно от offline tests; credentials и chat ID исключены из этого отчёта.
+
+## Миграция на Vultr и исправление багов (21 декабря 2026)
+
+- Исправлены парсеры `bea.py` (многоколоночные таблицы `Advance`/`Second`/`Third Estimate` — реальный `GDP Second Estimate 2026-Q3 = 4.3%`) и `fed.py` (фраза `by <step> percentage point(s) to <lower> to <upper> percent` — `2026-12-09`, upper `4.25%`, midpoint `4.125%`).
+- Оптимизированы чтения истории SQLite: `app.py` запрашивает `store.history()` только для `scenario`-событий в пределах окна сравнения; `release_watch.py` проверяет `already_published`/`already_queued` до обращения к истории и использует ранний выход `Store.has_observation_before()`. Добавлен суточный `Store.prune_history(retention_days=7)` с сохранением `subject_state`, наблюдений из `events`, самого раннего witness для контроля задержек и последнего backfill для сводок.
+- В `config.live.yaml` истёкший декабрьский контракт Polymarket (`3215006`) заменён на активный январский (`3215013`, повышение ставки ФРС на 25 б.п., до `2027-01-28T04:59:00Z`).
+- Ветка `main` синхронизирована с `feature/official-macro-sources` и merge PR #8 (`origin/main`), исправления запушены в `main` (`80e24b3`).
+- Проверки локально: `uv run --locked pytest -q` — **394 passed**; `scripts/validate_contracts.py` — PASS (`4 schemas, 6 positive fixtures, 1 config, 23 negative cases`); `validate-config --config config.live.yaml` и `git diff --check` — PASS.
+- На Vultr (`incy-usa-newyork`, Ubuntu 24.04 x86_64) установлены `docker.io 29.1.3`, `docker-compose-v2 2.40.3`, `docker-buildx 0.30.1`. `incy-xray.service` остался `active`. Собран образ `macro-event-alerts:local` (`amd64`, manifest `sha256:1b370d6595527b9ab4c02bf74b6ab9e644ba8a3b79e272aa0b2ccdc40133e0fd`); offline `scripts/docker_smoke.py` — PASS (`UID 10001`, без credentials, `7 events / 6 dry_run`).
+- Повреждённая `state.db` (**541 МБ**, `290 735` observations, ошибка `database disk image is malformed` в `raw_responses`) пересобрана в чистую базу (**48 МБ**, `29 678` observations, `661/661` нужных `raw_responses`, `corrupt_skipped=0`, `subject_state=224`, `events=424`, `outbox=124`, `quarantine=0`, `PRAGMA integrity_check=ok`, `PRAGMA foreign_key_check=[]`) и перенесена с проверкой SHA-256 (`3fab1f77…ed3b`). `.env` перенесён по SSH-пайпу (`chmod 600`), read-only `telegram-check` — `ok: true` (`@pump_fond_bot`).
+- После `docker compose up --no-build -d alerts` на Vultr: контейнер `healthy` (`1.69%` CPU, `26.38 MiB / 256 MiB` RAM), `health` завершается за ~3 с (`healthy: true, telegram_ready: true, sources_ready: true`). Все 8 провайдеров без ошибок (`error: null`, `quarantine: 0`): `bls` (25 obs, budget `2/24`), `bea` (9 obs), `fed` (2 obs), `mql5_web` (10 obs), `polymarket` (1 obs), `xoomar`, `cbr`, `eurostat`. Старые пропущенные релизы корректно подавлены (`stale_source_timestamp`), доставлена одна актуальная ревизия `US.GDP.QOQ.ANNUALIZED 2026-Q3` (`3.4 → 4.3`, `message_id=5027`).
+- Старое развёртывание на локальной QEMU-ВМ (`macro-event-alerts-alerts-1`, образ, `/opt/macro-event-alerts`, `/var/lib/macro-event-alerts`, временные копии) и локальный `.env` удалены.
 
 ## Расширение официальных источников после ECI
 
