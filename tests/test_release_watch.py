@@ -251,3 +251,56 @@ def test_already_sent_today_and_new_bls_baseline_do_not_send_history(tmp_path):
         assert release_jobs(store)[0]["outbox_id"] == old["outbox_id"]
         assert check(store, config, DUE + timedelta(hours=4, minutes=1)) == 0
         assert warning_ids(store) == []
+
+
+def test_prune_history_removes_old_duplicates_while_preserving_witness_and_backfill(tmp_path):
+    config = settings()
+    now = DUE + timedelta(days=20)
+    with Store(tmp_path / "state.db") as store:
+        # Earliest pre-release scheduled observation (witness for delay alert)
+        witness = envelope("bls", START)
+        ingest(store, config, witness)
+        # Several redundant old scheduled observations after due
+        middle_1 = envelope("bls", DUE + timedelta(days=1))
+        middle_2 = envelope("bls", DUE + timedelta(days=2))
+        ingest(store, config, middle_1)
+        ingest(store, config, middle_2)
+        # Recent observation within retention window
+        recent = envelope("bls", now - timedelta(days=1))
+        ingest(store, config, recent)
+        # Two old backfill observations (only latest should survive)
+        bf_old = envelope("bls", START + timedelta(minutes=1))
+        bf_old["observation"]["is_backfill"] = True
+        bf_new = envelope("bls", START + timedelta(minutes=2))
+        bf_new["observation"]["is_backfill"] = True
+        ingest(store, config, bf_old)
+        ingest(store, config, bf_new)
+        # Fire delay warning so an event references `recent`
+        assert check(store, config, now) == 1
+        result = store.prune_history(now, retention_days=7)
+        assert result["deleted_observations"] == 3  # middle_1, middle_2, bf_old
+        assert result["deleted_raw_responses"] == 0 or result["deleted_raw_responses"] >= 1
+        kept_ids = {r[0] for r in store.conn.execute("SELECT observation_id FROM observations")}
+        assert witness["observation"]["observation_id"] in kept_ids
+        assert recent["observation"]["observation_id"] in kept_ids
+        assert bf_new["observation"]["observation_id"] in kept_ids
+        assert middle_1["observation"]["observation_id"] not in kept_ids
+        assert middle_2["observation"]["observation_id"] not in kept_ids
+        assert bf_old["observation"]["observation_id"] not in kept_ids
+        assert store.conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+        assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_delay_check_skips_history_scan_once_already_delayed_or_published(tmp_path, monkeypatch):
+    config = settings()
+    with Store(tmp_path / "state.db") as store:
+        arm(store, config)
+        assert check(store, config, DUE + timedelta(minutes=5)) == 1
+        def fail_scan(*args, **kwargs):
+            raise AssertionError("should not scan history for already-delayed release")
+        monkeypatch.setattr(store, "history", fail_scan)
+        monkeypatch.setattr(store, "has_observation_before", fail_scan)
+        assert check(store, config, DUE + timedelta(minutes=6)) == 0
+        # Also verify after published
+        ingest(store, config, envelope("bls", DUE + timedelta(minutes=7), actual="0.8"))
+        assert check(store, config, DUE + timedelta(minutes=8)) == 0

@@ -98,8 +98,11 @@ def first_watched_release(store, config: dict, observation: dict) -> bool:
         if any(peer["values"]["actual"] is not None and Decimal(peer["values"]["actual"]) == Decimal(values["actual"]) for peer in matching):
             continue
         for peer in matching:
-            if any(item["values"]["publication_status"] == "scheduled" and same_release(item, observation)
-                   and instant(item["observed_at"]) <= due for item in store.history(subject_key(peer))):
+            if store.has_observation_before(
+                subject_key(peer),
+                due,
+                lambda item: item["values"]["publication_status"] == "scheduled" and same_release(item, observation),
+            ):
                 return True
     return False
 
@@ -122,6 +125,7 @@ def check_release_delays(store, config: dict, contracts, *, now) -> int:
                      and o["source"]["provider_id"] in rule["provider_ids"]
                      and o["subject"]["series_id"] in rule["series_ids"] and instant(o["observed_at"]) <= now]
             peers.sort(key=lambda pair: rule["provider_ids"].index(pair[1]["source"]["provider_id"]))
+            prior_jobs = None
             for version, observation in peers:
                 values = observation["values"]
                 scheduled = values["scheduled_at"]
@@ -130,17 +134,20 @@ def check_release_delays(store, config: dict, contracts, *, now) -> int:
                 due = instant(scheduled)
                 if (now - due).total_seconds() < threshold or instant(subscription["activated_at"]) > due:
                     continue
-                # A stale schedule discovered at startup must not trigger historical warnings.
-                history = store.history(subject_key(observation))
-                if not any(item["values"].get("scheduled_at") and instant(item["values"]["scheduled_at"]) == due
-                           and instant(item["observed_at"]) <= due for item in history):
-                    continue
                 if any(other["values"]["actual"] is not None and other["values"]["publication_status"] == "published"
                        and same_release(observation, other) for _, other in peers):
                     continue
-                prior_jobs = store.conn.execute("""SELECT e.body_json FROM outbox o JOIN events e ON e.event_id=o.event_id
-                    WHERE o.destination=? AND e.event_type IN ('macro.delayed','macro.release')""", (subscription["destination"],))
-                if any(same_release(observation, json.loads(row[0])) for row in prior_jobs):
+                if prior_jobs is None:
+                    prior_jobs = [json.loads(row[0]) for row in store.conn.execute("""SELECT e.body_json FROM outbox o JOIN events e ON e.event_id=o.event_id
+                        WHERE o.destination=? AND e.event_type IN ('macro.delayed','macro.release')""", (subscription["destination"],))]
+                if any(same_release(observation, job) for job in prior_jobs):
+                    continue
+                # A stale schedule discovered at startup must not trigger historical warnings.
+                if not store.has_observation_before(
+                    subject_key(observation),
+                    due,
+                    lambda item: bool(item["values"].get("scheduled_at") and instant(item["values"]["scheduled_at"]) == due),
+                ):
                     continue
                 event = delayed_event(observation, version, now=now)
                 contracts.validate(event, "event.schema.json")
@@ -158,5 +165,7 @@ def check_release_delays(store, config: dict, contracts, *, now) -> int:
                     str(uuid4()), event["event_id"], subscription["subscription_id"], subscription["destination"], "pending",
                     canonical(context), render(event, context, dry_run=config["telegram"]["dry_run"]), utc(now),
                     "dry_run" if config["telegram"]["dry_run"] else "telegram"))
+                if inserted.rowcount:
+                    prior_jobs.append(event)
                 queued += inserted.rowcount
     return queued

@@ -63,7 +63,7 @@ def parse(provider_id: str, document: str, url: str, now: datetime) -> list[dict
         raise ValueError("future_or_mismatched_fed_statement")
     rows = []
     for paragraph in page.paragraphs:
-        match = re.search(r"(?:maintain|lower|raise) the target range for the federal funds rate (?:at|to) ([\d./-]+) to ([\d./-]+) percent", paragraph)
+        match = re.search(r"(?:maintain|lower|raise) the target range for the federal funds rate (?:at|(?:by [\d./-]+ percentage points? )?to) ([\d./-]+) to ([\d./-]+) percent", paragraph)
         if match:
             rows.append((paragraph, match))
     if len(rows) != 1:

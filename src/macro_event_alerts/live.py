@@ -212,6 +212,11 @@ class LiveWorker:
         check_release_delays(self.store, self.config, self.contracts, now=current)
         if chat.get("ok"):
             report["delivered_attempts"] = deliver_outbox(self.store, self.sender, now=current, destination=self.destination)
+        last_prune = state_get(self.store, "last_prune_at")
+        if last_prune is None or (current - instant(last_prune)).total_seconds() >= 86400:
+            self.store.prune_history(current, retention_days=7)
+            with self.store.transaction():
+                state_set(self.store, "last_prune_at", utc(current))
         with self.store.transaction():
             state_set(self.store, "heartbeat", {"at": utc(current), "mode": "live"})
         report["telegram_ready"] = bool(chat.get("ok"))

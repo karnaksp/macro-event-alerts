@@ -172,9 +172,83 @@ class Store:
         return self.conn.execute("""SELECT s.*,o.body_json FROM subject_state s
             JOIN observations o ON o.observation_id=s.observation_id WHERE s.subject_key=?""", (key,)).fetchone()
 
-    def history(self, key: str) -> list[dict]:
-        return [json.loads(row[0]) for row in self.conn.execute(
-            "SELECT body_json FROM observations WHERE subject_key=? AND accepted=1 ORDER BY observed_at,rowid", (key,))]
+    def history(self, key: str, *, since: str | None = None, until: str | None = None) -> list[dict]:
+        clauses = ["subject_key=?", "accepted=1"]
+        params: list[str] = [key]
+        if since is not None:
+            clauses.append("observed_at >= ?")
+            params.append(since)
+        if until is not None:
+            clauses.append("observed_at <= ?")
+            params.append(until)
+        sql = f"SELECT body_json FROM observations WHERE {' AND '.join(clauses)} ORDER BY observed_at,rowid"
+        return [json.loads(row[0]) for row in self.conn.execute(sql, params)]
+
+    def has_observation_before(self, key: str, due, predicate) -> bool:
+        from datetime import timedelta
+        from .domain import instant
+        cutoff_fallback = due + timedelta(days=1)
+        cursor = self.conn.execute(
+            "SELECT observed_at,body_json FROM observations WHERE subject_key=? AND accepted=1 ORDER BY observed_at ASC,rowid ASC",
+            (key,),
+        )
+        for observed_at, body_json in cursor:
+            ts = instant(observed_at)
+            if observed_at.endswith("Z"):
+                if ts > due:
+                    return False
+            elif ts > cutoff_fallback:
+                return False
+            if ts <= due and predicate(json.loads(body_json)):
+                return True
+        return False
+
+    def prune_history(self, now, *, retention_days: int = 7) -> dict:
+        from datetime import timedelta
+        from .domain import utc
+        cutoff = utc(now - timedelta(days=retention_days))
+        with self.transaction():
+            deleted_obs = self.conn.execute("""
+                DELETE FROM observations
+                WHERE observed_at < ?
+                  AND (
+                    (accepted = 1
+                     AND observation_id NOT IN (SELECT observation_id FROM subject_state)
+                     AND observation_id NOT IN (
+                         SELECT json_extract(body_json, '$.observation_id')
+                         FROM events
+                         WHERE json_extract(body_json, '$.observation_id') IS NOT NULL
+                     )
+                     AND observation_id NOT IN (
+                         SELECT observation_id FROM (
+                             SELECT observation_id,
+                                    row_number() OVER (PARTITION BY subject_key ORDER BY observed_at ASC, rowid ASC) AS r
+                             FROM observations
+                             WHERE accepted = 1
+                         ) WHERE r = 1
+                     ))
+                    OR
+                    (accepted = 0
+                     AND observation_id NOT IN (
+                         SELECT observation_id FROM (
+                             SELECT observation_id,
+                                    row_number() OVER (PARTITION BY subject_key ORDER BY observed_at DESC, rowid DESC) AS r
+                             FROM observations
+                             WHERE accepted = 0
+                         ) WHERE r = 1
+                     ))
+                  )
+            """, (cutoff,)).rowcount
+            deleted_raw = self.conn.execute("""
+                DELETE FROM raw_responses
+                WHERE raw_sha256 NOT IN (
+                    SELECT DISTINCT json_extract(body_json, '$.raw_sha256')
+                    FROM observations
+                    WHERE json_extract(body_json, '$.raw_sha256') IS NOT NULL
+                )
+            """).rowcount
+        self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        return {"deleted_observations": deleted_obs, "deleted_raw_responses": deleted_raw}
 
 
 def health_state(path: Path | str) -> dict:

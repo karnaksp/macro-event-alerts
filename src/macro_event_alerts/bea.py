@@ -126,13 +126,16 @@ def parse_gdp(provider_id: str, document: str, url: str, now: datetime) -> list[
     if (int(match[3]) * 4 + int(match[4]) != int(match[1]) * 4 + int(match[2]) + 1
             or int(match[3]) * 12 + int(match[4]) * 3 >= at.year * 12 + at.month):
         raise ValueError("invalid_bea_gdp_period")
+    if (len(table) < 3 or len(table[1]) < 2 or table[1][0] != ""
+            or not all(isinstance(col, str) and col.endswith("Estimate") for col in table[1][1:])):
+        raise ValueError("invalid_bea_gdp_columns")
     rows = [r for r in table[2:] if r and r[0] == "Real GDP"]
-    if len(rows) != 1 or len(rows[0]) != 2:
+    if len(rows) != 1 or len(rows[0]) != len(table[1]):
         raise ValueError("invalid_bea_gdp_row")
     raw = {"source_url": url, "table_header": table[:2], "row": rows[0]}
     return [envelope(provider_id, raw, now=now, series_id="US.GDP.QOQ.ANNUALIZED",
         label="Real GDP q/q annualized", period=period, frequency="quarterly", scheduled=at,
-        actual=number(rows[0][1]))]
+        actual=number(rows[0][-1]))]
 
 
 def fetch(provider_id: str, settings: dict, *, now: datetime, checkpoint=None) -> FetchBatch:

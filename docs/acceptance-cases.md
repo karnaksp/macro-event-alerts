@@ -1,6 +1,6 @@
 # Приёмочные сценарии будущего runtime
 
-Таблица задаёт целевые проверки всего сервиса. Выполненные проверки P1 перечислены в `docs/p1-verification.md`; live adapters и Telegram failures ещё не проверены. Contract validator и pytest выполняют разные части проверки.
+Таблица задаёт целевые проверки всего сервиса. Выполненные проверки P1 перечислены в `docs/p1-verification.md`, а live-проверки официальных источников, MQL5, Polymarket и Telegram — в `docs/live-verification.md`. Contract validator и pytest выполняют разные части проверки.
 
 | Ситуация | Ожидаемый результат runtime |
 | --- | --- |

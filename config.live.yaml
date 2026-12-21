@@ -161,7 +161,7 @@ providers:
     poll_interval_seconds: 60
     daily_request_budget: 3000
     options:
-      market_id: '3215006'
+      market_id: '3215013'
       outcome: 'Yes'
 rules:
 - id: eci-results
@@ -266,12 +266,12 @@ rules:
   max_observation_age_seconds: 7200
   max_spread_pp: null
   min_liquidity_usd: null
-- id: fed-december-repricing
+- id: fed-january-repricing
   enabled: true
   provider_ids: [polymarket]
   event_types: [scenario.probability_changed]
   series_ids: []
-  contract_ids: ['3215006']
+  contract_ids: ['3215013']
   min_change_pp: '5'
   cooldown_seconds: 1800
   comparison_window_seconds: 3600

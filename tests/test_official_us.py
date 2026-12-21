@@ -86,6 +86,30 @@ def test_gdp_uses_real_saar_without_quarterly_price_data_or_fake_revision_schedu
         bea.parse_gdp("bea", GDP.replace("2026:Q2 to 2026:Q3", "2026:Q1 to 2026:Q3"), GDP_URL, NOW)
 
 
+def test_gdp_supports_second_and_third_estimate_multi_column_tables():
+    second = GDP.replace(
+        "<tr><th></th><th>Advance Estimate</th></tr><tr><td>Real GDP</td><td>2.5</td></tr>",
+        "<tr><th></th><th>Advance Estimate</th><th>Second Estimate</th></tr><tr><td>Real GDP</td><td>3.4</td><td>4.3</td></tr>",
+    )
+    rows = bea.parse_gdp("bea", second, GDP_URL, NOW)
+    assert rows[0]["observation"]["values"]["actual"] == "4.3"
+    assert rows[0]["raw"]["table_header"][1] == ["", "Advance Estimate", "Second Estimate"]
+    third = GDP.replace(
+        "<tr><th></th><th>Advance Estimate</th></tr><tr><td>Real GDP</td><td>2.5</td></tr>",
+        "<tr><th></th><th>Advance Estimate</th><th>Second Estimate</th><th>Third Estimate</th></tr>"
+        "<tr><td>Real GDP</td><td>3.4</td><td>4.3</td><td>4.4</td></tr>",
+    )
+    assert bea.parse_gdp("bea", third, GDP_URL, NOW)[0]["observation"]["values"]["actual"] == "4.4"
+    bad_count = GDP.replace(
+        "<tr><th></th><th>Advance Estimate</th></tr><tr><td>Real GDP</td><td>2.5</td></tr>",
+        "<tr><th></th><th>Advance Estimate</th><th>Second Estimate</th></tr><tr><td>Real GDP</td><td>3.4</td></tr>",
+    )
+    bad_header = GDP.replace("Advance Estimate", "Preliminary Value")
+    for doc in (bad_count, bad_header):
+        with pytest.raises(ValueError):
+            bea.parse_gdp("bea", doc, GDP_URL, NOW)
+
+
 def test_bea_fetch_is_three_bounded_official_requests(monkeypatch):
     calls = []
     index = f'<a href="{PCE_URL}">Personal Income and Outlays, September 2026</a><a href="{GDP_URL}">GDP (Advance Estimate), 3rd Quarter 2026</a>'
@@ -120,6 +144,21 @@ def test_fed_rss_statement_fractional_bounds_and_derived_midpoint(monkeypatch):
 def test_fed_rejects_bad_bounds_clocks_and_future_release(document):
     with pytest.raises(ValueError):
         fed.parse("fed", document, FED_URL, NOW)
+
+
+@pytest.mark.parametrize("phrase,expected_upper,expected_mid", [
+    ("raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent", "4.25", "4.125"),
+    ("lower the target range for the federal funds rate by 1/2 percentage point to 3-1/2 to 3-3/4 percent", "3.75", "3.625"),
+    ("raise the target range for the federal funds rate by 1.5 percentage points to 4-1/2 to 4-3/4 percent", "4.75", "4.625"),
+])
+def test_fed_accepts_step_phrase_before_target_range(phrase, expected_upper, expected_mid):
+    doc = FED.replace(
+        "maintain the target range for the federal funds rate at 3-1/2 to 3-3/4 percent",
+        phrase,
+    )
+    upper, midpoint = [r["observation"] for r in fed.parse("fed", doc, FED_URL, NOW)]
+    assert upper["values"]["actual"] == expected_upper
+    assert midpoint["values"]["actual"] == expected_mid
 
 
 def test_dol_sa_counts_are_not_thousands_or_nonadjusted_and_future_blanks_ignored(monkeypatch):

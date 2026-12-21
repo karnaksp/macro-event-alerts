@@ -38,37 +38,37 @@ tags:
 
 ### P2 — Бесплатные результаты макростатистики
 
-- [ ] Провести короткую проверку XOOMAR для 2–3 серий, сохранить raw fixture и mapping; кода адаптера пока нет.
-- [ ] Реализовать общий request budget, scheduler, freshness и provider checkpoint; runtime-цель не найдена.
-- [ ] Добавить FXMacroData USD как дополнительный adapter с подтверждённой задержкой/квотой из `@docs/sources.md`; runtime-цель не найдена.
-- [ ] Расширить охват только после проверки каждой серии; ECI оставить до подтверждённого actual fixture.
+- [x] Проведена проверка XOOMAR, добавлены адаптер, fixtures и mapping: `@src/macro_event_alerts/providers.py`, `@tests/fixtures/providers/xoomar_calendar.json`.
+- [x] Реализованы общий request budget, scheduler, freshness и provider checkpoint: `@src/macro_event_alerts/live.py`, `@src/macro_event_alerts/storage.py`.
+- [ ] Добавить FXMacroData USD как дополнительный adapter с подтверждённой задержкой/квотой из `@docs/sources.md`.
+- [x] Подключены официальные BLS, BEA, Federal Reserve, Eurostat и ЦБ РФ (29 canonical rows); дальнейшее расширение (US retail/claims, Китай, PMI, решения ЕЦБ) — по подтверждённым источникам.
 
 ### P3 — Обновления прогнозов
 
-- [ ] Проверить экспериментальный MQL5 web endpoint и timezone, затем реализовать opt-in adapter; runtime-цель не найдена.
-- [ ] Сохранить forecast snapshots, origin и before/after fixtures по `@contracts/v1/observation.schema.json`.
+- [x] Проверен экспериментальный MQL5 web endpoint и timezone, реализован opt-in adapter: `@src/macro_event_alerts/providers.py`, `@config.live.yaml`.
+- [x] Сохраняются forecast snapshots, origin и fixtures по `@contracts/v1/observation.schema.json`.
 - [ ] Официальный MT5 bridge оценить отдельной задачей; не добавлять скрытую зависимость Windows в Linux Docker MVP.
 
 ### P4 — Изменения рыночных сценариев
 
-- [ ] Выбрать конкретный Polymarket outcome и сохранить resolution criteria; live ID перед подключением задаёт пользователь.
-- [ ] Реализовать public metadata/price adapter и фильтры качества/окна; runtime-цель не найдена.
-- [ ] Проверить placeholder, stale last trade и пустой book по `@docs/acceptance-cases.md`.
+- [x] Выбран конкретный Polymarket outcome с сохранением resolution criteria (актуальный контракт: январь 2027, `3215013`).
+- [x] Реализованы public metadata/price adapter и фильтры качества/окна: `@src/macro_event_alerts/polymarket.py`, `@src/macro_event_alerts/engine.py`.
+- [x] Проверены placeholder, stale last trade и пустой book: `@tests/test_polymarket.py`.
 - [ ] Kalshi и CME оставить расширениями после первого релиза; доступ/лицензию CME проверить отдельно.
 
 ### P5 — Telegram sender и эксплуатация
 
-- [ ] Реализовать renderer, durable outbox, retry и dead_letter, используя `@.env.example`; runtime-цель не найдена.
-- [ ] Проверить Telegram failures fake transport, crash/restart и миграции; runtime/test-цели не найдены.
-- [ ] Добавить health, source freshness, outbox age и redacted logs; runtime-цель не найдена.
-- [ ] Подготовить реальные Docker-команды и инструкцию подключения после прохождения replay.
+- [x] Реализованы renderer, durable outbox, retry и dead_letter: `@src/macro_event_alerts/render.py`, `@src/macro_event_alerts/telegram.py`, `@src/macro_event_alerts/live.py`.
+- [x] Проверены Telegram failures fake transport, crash/restart и миграции: `@tests/test_telegram.py`, `@tests/test_live.py`.
+- [x] Добавлены health, source freshness, outbox age, redacted logs и retention `state.db`: `@src/macro_event_alerts/storage.py`, `@src/macro_event_alerts/cli.py`.
+- [ ] Добавить operator CLI для ручного retry `dead_letter`.
 
 ### P6 — Первый релиз и подключение
 
-- [ ] Сверить фактические capability каждого включаемого адаптера и обновить `@docs/sources.md`.
+- [x] Сверены фактические capability включённых адаптеров в `@docs/sources.md`.
 - [ ] Провести установку из чистого clone, Docker replay и перезапуск volume.
-- [ ] Подключить заданные пользователем Telegram chat/topic и API credentials; отправить только явно разрешённый smoke test.
-- [ ] Выпустить tag и Docker image после сверки implementation с контрактами; repository/image registry выбрать при реализации.
+- [x] Подключены Telegram chat/topic и API credentials; проверен read-only `telegram-check` и live-доставка (`@docs/live-verification.md`).
+- [ ] Выпустить tag и опубликованный Docker image digest после сверки implementation с контрактами.
 
 ## Acceptance Criteria
 

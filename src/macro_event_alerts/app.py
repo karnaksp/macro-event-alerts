@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+from datetime import timedelta
 import hashlib
 import json
 from pathlib import Path
@@ -11,7 +12,7 @@ from typing import Callable, TextIO
 from uuid import uuid4
 
 from .config import load_config
-from .domain import canonical, instant, sha256, subject_key
+from .domain import canonical, instant, sha256, subject_key, utc
 from .engine import detect, evaluate_rule, release_event
 from .render import render
 from .release_watch import duplicate_release, first_watched_release, release_conflict
@@ -138,7 +139,6 @@ def _ingest(store: Store, config: dict, contracts: Contracts, envelope: dict, *,
     store.conn.execute("""INSERT INTO subject_state VALUES(?,?,?,?) ON CONFLICT(subject_key)
         DO UPDATE SET observation_id=excluded.observation_id,state_version=excluded.state_version,
         original_release_event_id=excluded.original_release_event_id""", (key, observation["observation_id"], version, original_id))
-    history = store.history(key)
     diagnostics = []
     rule_events = events
     if observation["subject"]["kind"] == "scenario" and not events:
@@ -149,13 +149,28 @@ def _ingest(store: Store, config: dict, contracts: Contracts, envelope: dict, *,
         ).fetchone()
         if latest:
             rule_events = [json.loads(latest[0])]
+    eval_now = now or instant(observation["observed_at"])
+    if rule_events and observation["subject"]["kind"] == "scenario":
+        max_lookback = max(
+            (r["comparison_window_seconds"] + r["max_observation_age_seconds"]
+             for r in config["rules"]
+             if r["enabled"] and observation["subject"]["contract_id"] in r["contract_ids"]),
+            default=0,
+        )
+        history = (
+            store.history(key, since=utc(eval_now - timedelta(seconds=max_lookback + 86400)))
+            if max_lookback > 0
+            else []
+        )
+    else:
+        history = []
     for rule in config["rules"]:
         if not rule["enabled"]:
             continue
         subscription = _subscription(store, rule, config, observation["observed_at"])
         last = store.conn.execute("SELECT max(created_at) FROM outbox WHERE subscription_id=?", (subscription["subscription_id"],)).fetchone()[0]
         for event in rule_events:
-            context, why = evaluate_rule(rule, event, observation, history, now=now or instant(observation["observed_at"]),
+            context, why = evaluate_rule(rule, event, observation, history, now=eval_now,
                                          last_alert_at=last, activated_at=subscription["activated_at"])
             if context is None:
                 diagnostics.append({"rule_id": rule["id"], "event_id": event["event_id"], "reason": why})
