@@ -8,8 +8,9 @@ import re
 import time
 
 from .app import _ingest
-from .config import telegram_environment
+from .config import llm_explainer, telegram_environment
 from .domain import canonical, instant, utc
+from .llm import append_market_impact
 from . import providers
 from .storage import Store
 from .release_watch import check_release_delays
@@ -92,7 +93,8 @@ def recover_sending(store: Store, now: datetime):
             WHERE delivery_mode='telegram' AND status='sending'""", (utc(now),))
 
 
-def deliver_outbox(store: Store, sender, *, now: datetime, limit: int = 1, destination: str | None = None) -> int:
+def deliver_outbox(store: Store, sender, *, now: datetime, limit: int = 1, destination: str | None = None,
+                   explainer=None) -> int:
     """Claim before network I/O; acknowledge after it. All rows share bot pacing."""
     destination = destination or getattr(sender, "destination", None)
     sent = 0
@@ -111,8 +113,27 @@ def deliver_outbox(store: Store, sender, *, now: datetime, limit: int = 1, desti
             store.conn.execute("UPDATE outbox SET status='sending',attempts=?,sending_started_at=? WHERE outbox_id=?",
                                (attempts, utc(now), row["outbox_id"]))
         # Old persisted jobs remain plain text; newly rendered jobs declare HTML.
-        message_format = json.loads(row["evaluation_json"]).get("message_format")
-        result = sender.send(row["message_text"], parse_mode="HTML") if message_format == "HTML" else sender.send(row["message_text"])
+        message_text = row["message_text"]
+        evaluation = json.loads(row["evaluation_json"])
+        message_format = evaluation.get("message_format")
+        if explainer is not None and message_format == "HTML" and "llm_status" not in evaluation:
+            ev_row = store.conn.execute("SELECT body_json FROM events WHERE event_id=?", (row["event_id"],)).fetchone()
+            if ev_row:
+                event = json.loads(ev_row[0])
+                if explainer.should_explain(event):
+                    commentary, used_model, llm_err = explainer.explain(event, evaluation)
+                    if commentary:
+                        message_text = append_market_impact(message_text, commentary)
+                        evaluation["llm_status"] = "enriched"
+                        evaluation["llm_model"] = used_model
+                    else:
+                        evaluation["llm_status"] = llm_err or "llm_empty"
+                    with store.transaction():
+                        store.conn.execute(
+                            "UPDATE outbox SET message_text=?,evaluation_json=? WHERE outbox_id=?",
+                            (message_text, canonical(evaluation), row["outbox_id"]),
+                        )
+        result = sender.send(message_text, parse_mode="HTML") if message_format == "HTML" else sender.send(message_text)
         status = result.status
         if attempts >= 10 and status in {"retry", "ambiguous"}:
             status = "dead_letter"
@@ -132,12 +153,13 @@ def deliver_outbox(store: Store, sender, *, now: datetime, limit: int = 1, desti
 
 
 class LiveWorker:
-    def __init__(self, config: dict, store: Store, *, sender=None, clock=None, fetcher=None):
+    def __init__(self, config: dict, store: Store, *, sender=None, clock=None, fetcher=None, explainer=None):
         self.config, self.store = config, store
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.fetcher = fetcher or fetch_live
         self.contracts = get_contracts()
         self.sender = sender or TelegramSender(*telegram_environment(config))
+        self.explainer = explainer if explainer is not None else llm_explainer(config)
         _, chat, topic = telegram_environment(config)
         self.destination = "telegram:" + chat + ":" + (topic or "")
         retire_legacy_xoomar_state(store, config)
@@ -211,7 +233,9 @@ class LiveWorker:
         current = now if explicit_clock else self.clock()
         check_release_delays(self.store, self.config, self.contracts, now=current)
         if chat.get("ok"):
-            report["delivered_attempts"] = deliver_outbox(self.store, self.sender, now=current, destination=self.destination)
+            report["delivered_attempts"] = deliver_outbox(
+                self.store, self.sender, now=current, destination=self.destination, explainer=self.explainer
+            )
         last_prune = state_get(self.store, "last_prune_at")
         if last_prune is None or (current - instant(last_prune)).total_seconds() >= 86400:
             self.store.prune_history(current, retention_days=7)

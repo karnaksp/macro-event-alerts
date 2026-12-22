@@ -44,3 +44,25 @@ def telegram_environment(config: dict) -> tuple[str, str, str | None]:
     if not token or not chat:
         raise ContractError("Telegram token/chat environment variables are required for live delivery")
     return token, chat, topic or None
+
+
+def llm_explainer(config: dict):
+    """Return an optional LLM explainer for live delivery; never loads keys in dry-run/replay."""
+    if config["telegram"]["dry_run"]:
+        return None
+    settings = config.get("llm")
+    if not settings or not settings.get("enabled"):
+        return None
+    api_key = os.environ.get(settings["api_key_env"], "").strip()
+    if not api_key:
+        return None
+    from .llm import GeminiExplainer
+
+    return GeminiExplainer(
+        api_key,
+        model=settings["model"],
+        fallback_models=tuple(settings.get("fallback_models", ())),
+        event_types=frozenset(settings["event_types"]),
+        timeout_seconds=float(settings.get("timeout_seconds", 12.0)),
+        max_chars=int(settings.get("max_chars", 650)),
+    )

@@ -222,6 +222,66 @@
         "additionalProperties": false
       },
       "minItems": 1
+    },
+    "llm": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "provider": {
+          "enum": [
+            "gemini"
+          ]
+        },
+        "api_key_env": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fallback_models": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "event_types": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "macro.release",
+              "macro.revised",
+              "macro.forecast_changed",
+              "scenario.probability_changed"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "timeout_seconds": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "max_chars": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 1200
+        }
+      },
+      "required": [
+        "enabled",
+        "provider",
+        "api_key_env",
+        "model",
+        "event_types"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

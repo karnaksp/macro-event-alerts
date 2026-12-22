@@ -11,6 +11,18 @@ telegram:
   chat_id_env: TELEGRAM_CHAT_ID
   message_thread_id_env: TELEGRAM_MESSAGE_THREAD_ID
   dry_run: false
+llm:
+  enabled: true
+  provider: gemini
+  api_key_env: GEMINI_API_KEY
+  model: gemini-flash-lite-latest
+  fallback_models:
+  - gemini-2.5-flash
+  event_types:
+  - macro.release
+  - macro.revised
+  timeout_seconds: 12
+  max_chars: 650
 providers:
   bls:
     adapter: bls_macro
