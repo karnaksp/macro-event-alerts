@@ -2,6 +2,16 @@
 
 Проверено 30 октября 2026 и повторно 21 декабря 2026 (миграция на Vultr). Реальные API и Telegram проверялись отдельно от offline tests; credentials и chat ID исключены из этого отчёта.
 
+## Пояснения Gemini для релизов и пересмотров (22 декабря 2026)
+
+- Добавлен модуль `src/macro_event_alerts/llm.py` (`GeminiExplainer`, `build_prompt`, `append_market_impact`), необязательная секция `llm` в `contracts/v1/config.schema.json` и `config.live.yaml`, хелпер `llm_explainer()` в `config.py` (в `dry_run`/replay всегда возвращает `None`) и fail-open обогащение в `deliver_outbox()` (`live.py`) с сохранением `message_text` + `llm_status`/`llm_model` в outbox до отправки в Telegram.
+- Аутентификация через заголовок `x-goog-api-key` (ключ не попадает в URL, ошибки и логи); резервная модель `gemini-2.5-flash` на случай сбоя `gemini-flash-lite-latest`.
+- Локальные проверки: `uv run --locked pytest -q` — **406 passed**; `scripts/validate_contracts.py` — PASS (`4 schemas, 6 positive fixtures, 1 config, 23 negative cases`); `validate-config --config config.live.yaml` — `{"valid": true, "dry_run": false}`; `git diff --check` — чисто.
+- На Vultr (`3430abb` → `3156c82`): `GEMINI_API_KEY` перенесён по SSH-пайпу в `/opt/macro-event-alerts/.env` (`chmod 600`, без вывода значения), пересобран образ (`sha256:eb7db0ed…af1d`), контейнер перезапущен.
+- Read-only live-превью Gemini из контейнера на примере `US.CB.CONSUMER_CONFIDENCE` (`92,2` vs `111,8`, prev `102,4`, без отправки в Telegram): `EXPLAINER_ACTIVE=True`, `LLM_MODEL=gemini-flash-lite-latest`, `LLM_ERROR=None`, блок `💡 Что это значит для рынков` корректно встроен перед строкой `Период:` с HTML-экранированием.
+- Во время деплоя выявлен и исправлен отдельный баг в `Store.prune_history()` (`storage.py`): при суточной очистке 103–107 МБ БД оконные подзапросы `row_number() OVER (...)` переполняли 16 МБ `/tmp` tmpfs (`OperationalError: database or disk is full`). Метод переписан на выборку через индекс `observation_history` и пакетное удаление по 500 строк; в `compose.yaml` добавлен `SQLITE_TMPDIR: /data`.
+- Финальная проверка после `3156c82`: контейнер `Up 29 seconds (healthy)`, в логах чистые `live_tick` без ошибок; `validate-config` — `{"valid": true, "dry_run": false}`; `health` — `{"healthy": true, "mode": "live", "heartbeat_age_seconds": 0, "telegram_ready": true, "sources_ready": true}`; все **11 провайдеров** `init=1`, `error=None`, `quarantine=0` (`observations=42160`, `events=437`, `outbox=127`: `delivered=119`, `dead_letter=8`). Живые тестовые сообщения в Telegram не отправлялись.
+
 ## Расширение источников для трейдинга (21 декабря 2026)
 
 - Добавлены официальные адаптеры `ecb` (`EA.ECB.DEPOSIT.RATE=2.75%`, `EA.ECB.MAIN_REFINANCING.RATE=2.9%` на `2026-12-17`, 2 запроса) и `boe` (`GB.BOE.BANK_RATE=4%` на `2026-12-17`, 2 запроса) с `deduplicate_releases` и контролем задержки 300 с.
