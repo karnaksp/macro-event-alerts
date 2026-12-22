@@ -10,6 +10,8 @@ x-worker: &worker
   security_opt: [no-new-privileges:true]
   tmpfs:
     - /tmp:rw,noexec,nosuid,size=16777216
+  environment:
+    SQLITE_TMPDIR: /data
   stop_grace_period: 15s
   healthcheck:
     test: [CMD, macro-event-alerts, health, --state, /data/state.db]

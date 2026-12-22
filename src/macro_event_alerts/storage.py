@@ -207,46 +207,74 @@ class Store:
         from datetime import timedelta
         from .domain import utc
         cutoff = utc(now - timedelta(days=retention_days))
+        batch_size = 500
         with self.transaction():
-            deleted_obs = self.conn.execute("""
-                DELETE FROM observations
-                WHERE observed_at < ?
-                  AND (
-                    (accepted = 1
-                     AND observation_id NOT IN (SELECT observation_id FROM subject_state)
-                     AND observation_id NOT IN (
-                         SELECT json_extract(body_json, '$.observation_id')
-                         FROM events
-                         WHERE json_extract(body_json, '$.observation_id') IS NOT NULL
-                     )
-                     AND observation_id NOT IN (
-                         SELECT observation_id FROM (
-                             SELECT observation_id,
-                                    row_number() OVER (PARTITION BY subject_key ORDER BY observed_at ASC, rowid ASC) AS r
-                             FROM observations
-                             WHERE accepted = 1
-                         ) WHERE r = 1
-                     ))
-                    OR
-                    (accepted = 0
-                     AND observation_id NOT IN (
-                         SELECT observation_id FROM (
-                             SELECT observation_id,
-                                    row_number() OVER (PARTITION BY subject_key ORDER BY observed_at DESC, rowid DESC) AS r
-                             FROM observations
-                             WHERE accepted = 0
-                         ) WHERE r = 1
-                     ))
-                  )
-            """, (cutoff,)).rowcount
-            deleted_raw = self.conn.execute("""
-                DELETE FROM raw_responses
-                WHERE raw_sha256 NOT IN (
-                    SELECT DISTINCT json_extract(body_json, '$.raw_sha256')
-                    FROM observations
-                    WHERE json_extract(body_json, '$.raw_sha256') IS NOT NULL
+            keep_ids = {
+                row[0] for row in self.conn.execute("SELECT observation_id FROM subject_state")
+            }
+            keep_ids.update(
+                row[0]
+                for row in self.conn.execute(
+                    "SELECT json_extract(body_json, '$.observation_id') FROM events "
+                    "WHERE json_extract(body_json, '$.observation_id') IS NOT NULL"
                 )
-            """).rowcount
+            )
+            subject_keys = [
+                row[0] for row in self.conn.execute("SELECT DISTINCT subject_key FROM observations")
+            ]
+            for key in subject_keys:
+                first_accepted = self.conn.execute(
+                    "SELECT observation_id FROM observations "
+                    "WHERE subject_key=? AND accepted=1 ORDER BY observed_at ASC, rowid ASC LIMIT 1",
+                    (key,),
+                ).fetchone()
+                if first_accepted is not None:
+                    keep_ids.add(first_accepted[0])
+                latest_backfill = self.conn.execute(
+                    "SELECT observation_id FROM observations "
+                    "WHERE subject_key=? AND accepted=0 ORDER BY observed_at DESC, rowid DESC LIMIT 1",
+                    (key,),
+                ).fetchone()
+                if latest_backfill is not None:
+                    keep_ids.add(latest_backfill[0])
+
+            old_ids = [
+                row[0]
+                for row in self.conn.execute(
+                    "SELECT observation_id FROM observations WHERE observed_at < ?",
+                    (cutoff,),
+                )
+                if row[0] not in keep_ids
+            ]
+            deleted_obs = 0
+            for idx in range(0, len(old_ids), batch_size):
+                chunk = old_ids[idx : idx + batch_size]
+                placeholders = ",".join("?" * len(chunk))
+                deleted_obs += self.conn.execute(
+                    f"DELETE FROM observations WHERE observation_id IN ({placeholders})",
+                    chunk,
+                ).rowcount
+
+            used_raw = {
+                row[0]
+                for row in self.conn.execute(
+                    "SELECT json_extract(body_json, '$.raw_sha256') FROM observations"
+                )
+                if row[0] is not None
+            }
+            orphan_raw = [
+                row[0]
+                for row in self.conn.execute("SELECT raw_sha256 FROM raw_responses")
+                if row[0] not in used_raw
+            ]
+            deleted_raw = 0
+            for idx in range(0, len(orphan_raw), batch_size):
+                chunk = orphan_raw[idx : idx + batch_size]
+                placeholders = ",".join("?" * len(chunk))
+                deleted_raw += self.conn.execute(
+                    f"DELETE FROM raw_responses WHERE raw_sha256 IN ({placeholders})",
+                    chunk,
+                ).rowcount
         self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         return {"deleted_observations": deleted_obs, "deleted_raw_responses": deleted_raw}
 
